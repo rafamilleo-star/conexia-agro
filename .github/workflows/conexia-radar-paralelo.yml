@@ -150,7 +150,7 @@ jobs:
           CONEXIA_RADAR_RADAR_LAB_HTML
           cat > tests/radarIdentity.test.mjs <<'CONEXIA_RADAR_IDENTITYENGINE_TEST_MJS'
           import test from 'node:test';import assert from 'node:assert/strict';
-          import {assessCandidate,classifyUpdate,supportedSources} from './identityEngine.mjs';
+          import {assessCandidate,classifyUpdate,supportedSources} from '../src/radarLab/identityEngine.mjs';
           const contact={name:'Ana Pereira',company:'Empresa Aurora',role:'Gerente de Produtos',city:'Campinas',profiles:[{platform:'linkedin',url:'https://linkedin.com/in/ana-pereira-2026'}]};
           test('same real profile & contextual match triggers human-reviewed strong candidate',()=>{const x=assessCandidate(contact,{name:'ANA PEREIRA',company:'Empresa Aurora',role:'Gerente de Produtos',city:'Campinas',profiles:[{platform:'linkedin',url:'https://www.linkedin.com/in/ana-pereira-2026/'}]});assert.equal(x.decision,'possivel_correspondencia_forte');assert.equal(x.requiresHumanConfirmation,true);});
           test('homonym never auto-merges',()=>{const x=assessCandidate(contact,{name:'Ana Pereira',company:'Empresa Aurora',city:'Campinas'});assert.notEqual(x.decision,'possivel_correspondencia_forte');assert.equal(x.requiresHumanConfirmation,true);});
@@ -192,7 +192,7 @@ jobs:
           test -f dist/radar-lab.html
           test -f dist/index.html
           git diff --check
-          test "$(git status --porcelain | wc -l)" -eq 5
+          test "$(git status --porcelain --untracked-files=all | wc -l)" -eq 5
       - name: Enviar somente branch de laboratorio
         shell: bash
         run: |
