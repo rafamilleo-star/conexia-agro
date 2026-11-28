@@ -1,0 +1,181 @@
+name: CONEXIA - Ativar Home 3x3 Oficial
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmacao:
+        description: 'Digite HOME3 para trocar apenas a Home, preservando dados e backup'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: conexia-home-oficial
+  cancel-in-progress: false
+
+jobs:
+  home-oficial:
+    if: ${{ inputs.confirmacao == 'HOME3' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Abrir versao de producao sem alterar dados
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Confirmar versoes e backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git hash-object src/App.jsx)" = "17a8a65f15be1ecaa7b25145a9c8cf3ba28a649c" || { echo '::error::O App mudou. Alteracao cancelada.'; exit 1; }
+          backup="$(git ls-remote --heads origin refs/heads/backup/conexia-original-2026-11-27 | cut -f1)"
+          test "$backup" = "f32f887d4529f813c1c39d670853ef5910b58f06" || { echo '::error::O backup mudou. Alteracao cancelada.'; exit 1; }
+          git fetch origin feat/conexia-v2-ciclo-relacional
+          test "$(git rev-parse FETCH_HEAD)" = "fe140e8e44ecbf8fffb3870b2ffbcac31f68e322" || { echo '::error::A V2 mudou. Alteracao cancelada.'; exit 1; }
+          git show FETCH_HEAD:src/components/ConexiaV2Hub.jsx > src/components/ConexiaV2Hub.jsx
+      - name: Integrar Home ao CONEXIA atual e conectar a gravação oficial
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_one(s, old, new, label):
+              count = s.count(old)
+              if count != 1:
+                  raise SystemExit(f'Falha protegida em {label}: esperado 1 trecho, encontrado {count}')
+              return s.replace(old, new, 1)
+
+          hub_path = Path('src/components/ConexiaV2Hub.jsx')
+          hub = hub_path.read_text()
+          hub = replace_one(hub, "import ConexiaEssential from './ConexiaEssential';\n", '', 'remover fluxo experimental')
+          hub = replace_one(hub, '  onUpdated, onFirstPerson, onPerson,\n', '  onFirstPerson, onPerson, onPrepare, onRegister,\n', 'props oficiais')
+          hub = replace_one(hub, "  const [subpage, setSubpage] = useState('inicio');\n  const [activeContactId, setActiveContactId] = useState(null);\n", '', 'remover subpagina experimental')
+          start=hub.index('  const openCycle = (type, contactId) => {')
+          end=hub.index('  const navigate = (id) => {',start)
+          hub=hub[:start]+hub[end:]
+          start=hub.index("  if (subpage !== 'inicio') {")
+          end=hub.index('  return (\n    <main',start)
+          hub=hub[:start]+hub[end:]
+          hub=replace_one(hub, "onClick={() => openCycle('preparar', priority.contactId)}", 'onClick={() => onPrepare?.(priority.contactId)}', 'preparar')
+          hub=replace_one(hub, "onClick={() => openCycle('registrar', priority.contactId)}", 'onClick={() => onRegister?.(priority.contactId)}', 'registrar')
+          hub=replace_one(hub, '>PRÉVIA V2</span>', '>HOME</span>', 'etiqueta')
+          hub=replace_one(hub, 'Prévia V2 · Registros bloqueados até existir banco de testes isolado.', 'Sua rede, suas relações, seu próximo movimento.', 'rodape')
+          # A Home oficial nao oferece um adiamento de mentira.
+          footer_start = hub.index('      {/* Recurso de prévia, fora da hierarquia principal e sem gravação de dados. */}')
+          footer_end = hub.index('    </main>', footer_start)
+          hub = hub[:footer_start] + "      <footer style={{ marginTop: 18, textAlign: 'center', color: C.txM, fontSize: 12 }}>CONÉXIA · Inteligência relacional</footer>\n" + hub[footer_end:]
+          hub_path.write_text(hub)
+
+          app_path=Path('src/App.jsx')
+          app=app_path.read_text()
+          app=replace_one(app,
+            "import HomeToday from './components/HomeToday';",
+            "import HomeToday from './components/HomeToday';\nimport ConexiaV2Hub from './components/ConexiaV2Hub';",
+            'importar home')
+          app=replace_one(app,
+            '  const [view, setView] = useState("dash");',
+            '''  const [view, setView] = useState("dash");
+            // Reversão imediata sem novo deploy: ?conexia_classic=1
+            const conexiaNewHome = new URLSearchParams(window.location.search).get('conexia_classic') !== '1';''',
+            'flag de reversao')
+          app=replace_one(app,
+            '  const renderDash = () => {',
+            '''  const renderDash = () => {
+              if (conexiaNewHome) return (
+                <ConexiaV2Hub
+                  firstName={profile?.first_name || profile?.name || ''}
+                  userId={user?.id}
+                  contacts={cts}
+                  interactions={its}
+                  isPro={isPro}
+                  hasVoiceAccess={hasVoiceAccess}
+                  whatsappEnabled={hasWhatsappAccess && Boolean(profile?.whatsapp)}
+                  onFirstPerson={() => setView('startNetwork')}
+                  onPerson={(id) => { setSelId(id); setRedeSubTab('pessoas'); setView('contacts'); }}
+                  onPrepare={(id) => { setSelId(id); setRedeSubTab('pessoas'); setView('contacts'); }}
+                  onRegister={(id) => {
+          if (!id) return;
+          setSelId(id);
+          setIntCid(id);
+          setModal('addI');
+                  }}
+                  onNavigate={(target) => {
+          setSelId(null);
+          if (target === 'pessoas' || target === 'teia') {
+            setRedeSubTab(target === 'pessoas' ? 'pessoas' : 'teia');
+            setView('contacts');
+            return;
+          }
+          if (target === 'danna') { setDannaIaSection('insights'); setView('ia'); return; }
+          if (target === 'whatsapp') {
+            if (hasWhatsappAccess && profile?.whatsapp) window.open('https://wa.me/5511988630785', '_blank', 'noopener,noreferrer');
+            else setView('perfil');
+            return;
+          }
+          if (target === 'diagnostico') { setView('report'); return; }
+          if (target === 'insights') { setView('insights'); return; }
+          if (target === 'plano') { setView('plano'); return; }
+          if (target === 'agenda') { setView('agenda'); return; }
+          if (target === 'perfil') { setView('perfil'); return; }
+                  }}
+                />
+              );''',
+            'ativar home')
+          app=replace_one(app,
+            '<HelpButton onClick={() => setShowTour(true)} bottom={isMobile ? 78 : 20} />',
+            '{!(conexiaNewHome && view === "dash") && <HelpButton onClick={() => setShowTour(true)} bottom={isMobile ? 78 : 20} />}',
+            'ajuda')
+          app=replace_one(app,
+            '      {!isMobile && (\n        <nav',
+            '      {!isMobile && !(conexiaNewHome && view === "dash") && (\n        <nav',
+            'nav desktop')
+          app=replace_one(app,
+            '      {isMobile && (\n        <div style={{ background: C.sf, borderBottom:',
+            '      {isMobile && !(conexiaNewHome && view === "dash") && (\n        <div style={{ background: C.sf, borderBottom:',
+            'cabecalho mobile')
+          app=replace_one(app,
+            '      {isMobile && (\n        <nav\n',
+            '      {isMobile && !(conexiaNewHome && view === "dash") && (\n        <nav\n',
+            'nav mobile')
+          app_path.write_text(app)
+          PY
+          git diff --check
+          test "$(git status --porcelain | wc -l)" -eq 2
+          test "$(git status --porcelain | grep -c 'src/App.jsx')" -eq 1
+          test "$(git status --porcelain | grep -c 'src/components/ConexiaV2Hub.jsx')" -eq 1
+      - name: Executar testes e compilar antes de publicar
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci
+          node --test tests/relationshipIntelligence.test.js
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const a = fs.readFileSync('src/App.jsx','utf8');
+          const h = fs.readFileSync('src/components/ConexiaV2Hub.jsx','utf8');
+          for(const name of ['Pessoas','Teia','Danna','WhatsApp','Diagnóstico','Insights','Meu plano','Agenda','Meu perfil'])
+            assert.ok(h.includes(`name: '${name}'`),name);
+          assert.equal(h.split("gridTemplateColumns: 'repeat(3, minmax(0, 1fr))'").length-1,2);
+          assert.ok(a.includes('setModal(\'addI\')'));
+          assert.ok(a.includes("get('conexia_classic') !== '1'"));
+          assert.ok(!h.includes('ConexiaEssential'));
+          assert.ok(!h.includes('supabase.from('));
+          console.log('OK: home 3x3 integrada ao registro oficial; sem gravação V2 e com reversão por URL.');
+          NODE
+          npm run build
+          git diff --check
+      - name: Atualizar somente a interface oficial
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- src/App.jsx src/components/ConexiaV2Hub.jsx
+          git commit -m 'feat: tornar Home 3x3 oficial e integrar fluxo de registro existente'
+          git push origin HEAD:refs/heads/main
+          echo 'Home publicada; banco, regras PRO, API, chaves e backup não alterados.'
