@@ -26,7 +26,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "13d0e23ccfa24ea932e36a411555c0311bafd13a" || { echo "::error::Main mudou; pare para revisar"; exit 1; }
+          # Confirmar a Home oficial pelo conteudo, nao pelo commit de upload do workflow.
+          git merge-base --is-ancestor 13d0e23ccfa24ea932e36a411555c0311bafd13a HEAD || { echo "::error::Base oficial nao encontrada no historico"; exit 1; }
+          test "$(git hash-object src/App.jsx)" = "4eb1974a9a305d43c317a9223d25fd5d65a806e4" || { echo "::error::App oficial mudou; revisar antes de instalar"; exit 1; }
+          test "$(git hash-object vite.config.js)" = "00d739412b7f33c3755a9634f95693c41b797ede" || { echo "::error::Config do Vite mudou; revisar antes de instalar"; exit 1; }
           b="$(git ls-remote --heads origin refs/heads/backup/conexia-original-2026-11-27 | cut -f1)"
           test "$b" = "f32f887d4529f813c1c39d670853ef5910b58f06" || { echo "::error::Backup mudou"; exit 1; }
           if git ls-remote --exit-code --heads origin refs/heads/feat/radar-relacional-lab >/dev/null; then echo "::error::Branch laboratorio ja existe; nao sobrescrever"; exit 1; fi
