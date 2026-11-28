@@ -1,0 +1,10 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {assessCandidate,classifyUpdate,supportedSources} from '../src/radarLab/identityEngine.mjs';
+const contact={name:'Ana Pereira',company:'Empresa Aurora',role:'Gerente de Produtos',city:'Campinas',profiles:[{platform:'linkedin',url:'https://linkedin.com/in/ana-pereira-2026'}]};
+test('same real profile & contextual match triggers human-reviewed strong candidate',()=>{const x=assessCandidate(contact,{name:'ANA PEREIRA',company:'Empresa Aurora',role:'Gerente de Produtos',city:'Campinas',profiles:[{platform:'linkedin',url:'https://www.linkedin.com/in/ana-pereira-2026/'}]});assert.equal(x.decision,'possivel_correspondencia_forte');assert.equal(x.requiresHumanConfirmation,true);});
+test('homonym never auto-merges',()=>{const x=assessCandidate(contact,{name:'Ana Pereira',company:'Empresa Aurora',city:'Campinas'});assert.notEqual(x.decision,'possivel_correspondencia_forte');assert.equal(x.requiresHumanConfirmation,true);});
+test('explicit contradictory profile is a conflict',()=>{const x=assessCandidate(contact,{name:'Ana Pereira',profiles:[{platform:'linkedin',url:'https://linkedin.com/in/other-ana',assertedSamePerson:true}]});assert.equal(x.decision,'conflito');});
+test('different company and name is not strong',()=>{const x=assessCandidate(contact,{name:'Marcos Vieira',company:'Outra Empresa',profiles:[]});assert.notEqual(x.decision,'possivel_correspondencia_forte')});
+test('does not contact any network and rejects local URL',()=>{assert.equal(classifyUpdate({text:'promovida',sourceUrl:'http://127.0.0.1/private'}).status,'invalid_source')});
+test('updates always require verification',()=>{const r=classifyUpdate({text:'Fui promovida a gerente',sourceUrl:'https://example.org/post',publishedAt:'2026-11-20'});assert.equal(r.eventType,'promotion');assert.equal(r.requiresReview,true);});
+test('supports user-specified sources only',()=>{assert.ok(supportedSources.includes('instagram'));assert.ok(supportedSources.includes('bluesky'))});
