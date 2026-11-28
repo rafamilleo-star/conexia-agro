@@ -1,6 +1,7 @@
 import { flushSync } from "react-dom";
 import { AbaIA } from './components/AbaIA';
 import HomeToday from './components/HomeToday';
+import ConexiaV2Hub from './components/ConexiaV2Hub';
 import ConexiaLabHome from './components/ConexiaLabHome';
 import ConexiaCircleNetwork from "./components/ConexiaCircleNetwork";
 import ContactCircleField from "./components/ContactCircleField";
@@ -2910,6 +2911,8 @@ function CRM({ profile, assessment, onReset, user, onProfileUpdate }) {
   const [openedFromCircle, setOpenedFromCircle] = useState(false);
   const [circleSaveNotice, setCircleSaveNotice] = useState("");
   const [view, setView] = useState("dash");
+  // Reversão imediata sem novo deploy: ?conexia_classic=1
+  const conexiaNewHome = new URLSearchParams(window.location.search).get('conexia_classic') !== '1';
   const [dannaIaSection, setDannaIaSection] = useState('insights');
   const [orgOverview, setOrgOverview] = useState(null);
   const [orgOverviewLoading, setOrgOverviewLoading] = useState(false);
@@ -4059,6 +4062,45 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
 
 
   const renderDash = () => {
+    if (conexiaNewHome) return (
+      <ConexiaV2Hub
+        firstName={profile?.first_name || profile?.name || ''}
+        userId={user?.id}
+        contacts={cts}
+        interactions={its}
+        isPro={isPro}
+        hasVoiceAccess={hasVoiceAccess}
+        whatsappEnabled={hasWhatsappAccess && Boolean(profile?.whatsapp)}
+        onFirstPerson={() => setView('startNetwork')}
+        onPerson={(id) => { setSelId(id); setRedeSubTab('pessoas'); setView('contacts'); }}
+        onPrepare={(id) => { setSelId(id); setRedeSubTab('pessoas'); setView('contacts'); }}
+        onRegister={(id) => {
+if (!id) return;
+setSelId(id);
+setIntCid(id);
+setModal('addI');
+        }}
+        onNavigate={(target) => {
+setSelId(null);
+if (target === 'pessoas' || target === 'teia') {
+  setRedeSubTab(target === 'pessoas' ? 'pessoas' : 'teia');
+  setView('contacts');
+  return;
+}
+if (target === 'danna') { setDannaIaSection('insights'); setView('ia'); return; }
+if (target === 'whatsapp') {
+  if (hasWhatsappAccess && profile?.whatsapp) window.open('https://wa.me/5511988630785', '_blank', 'noopener,noreferrer');
+  else setView('perfil');
+  return;
+}
+if (target === 'diagnostico') { setView('report'); return; }
+if (target === 'insights') { setView('insights'); return; }
+if (target === 'plano') { setView('plano'); return; }
+if (target === 'agenda') { setView('agenda'); return; }
+if (target === 'perfil') { setView('perfil'); return; }
+        }}
+      />
+    );
     // A Home ("Hoje") deixou de acumular 4 mecanismos de prioridade
     // paralelos e contraditórios entre si (arco de saúde/score, "Movimento
     // da Semana", "Ritual Semanal", "Ações Prioritárias" e "Top 5
@@ -5509,10 +5551,10 @@ ${MENTORIA_LINK || true ? `
           </div>
         </div>
       )}
-      <HelpButton onClick={() => setShowTour(true)} bottom={isMobile ? 78 : 20} />
+      {!(conexiaNewHome && view === "dash") && <HelpButton onClick={() => setShowTour(true)} bottom={isMobile ? 78 : 20} />}
       {/* PRO Activation Toast */}
       {proToast && <div style={{ position:"fixed", top:16, left:"50%", transform:"translateX(-50%)", background:C.gold, color:C.bg, borderRadius:10, padding:"12px 24px", fontFamily:"'DM Sans'", fontSize:13, fontWeight:700, zIndex:9999, boxShadow:"0 4px 20px #c9a22740", whiteSpace:"nowrap" }}>✨ PRO ativado com sucesso!</div>}
-      {!isMobile && (
+      {!isMobile && !(conexiaNewHome && view === "dash") && (
         <nav style={{ width: 190, flexShrink: 0, background: C.sf, borderRight: `1px solid ${C.brd}`, padding: "20px 12px", display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 8px 18px", borderBottom: `1px solid ${C.brd}`, marginBottom: 14 }}>
             <ConexiaIcon size={30} dark={true} />
@@ -5549,7 +5591,7 @@ ${MENTORIA_LINK || true ? `
       )}
 
 
-      {isMobile && (
+      {isMobile && !(conexiaNewHome && view === "dash") && (
         <div style={{ background: C.sf, borderBottom: `1px solid ${C.brd}`, padding: "10px 16px", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <ConexiaIcon size={26} dark={true} />
@@ -5614,7 +5656,7 @@ ${MENTORIA_LINK || true ? `
       </main>
 
 
-      {isMobile && (
+      {isMobile && !(conexiaNewHome && view === "dash") && (
         <nav
           style={{
             position: "fixed",
