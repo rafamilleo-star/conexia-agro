@@ -1,0 +1,203 @@
+name: CONEXIA Radar - Laboratorio Paralelo
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmacao:
+        description: "Digite RADAR para instalar apenas no laboratorio"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  radar-isolado:
+    if: ${{ inputs.confirmacao == 'RADAR' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout producao somente como base
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Validar producao e backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "13d0e23ccfa24ea932e36a411555c0311bafd13a" || { echo "::error::Main mudou; pare para revisar"; exit 1; }
+          b="$(git ls-remote --heads origin refs/heads/backup/conexia-original-2026-11-27 | cut -f1)"
+          test "$b" = "f32f887d4529f813c1c39d670853ef5910b58f06" || { echo "::error::Backup mudou"; exit 1; }
+          if git ls-remote --exit-code --heads origin refs/heads/feat/radar-relacional-lab >/dev/null; then echo "::error::Branch laboratorio ja existe; nao sobrescrever"; exit 1; fi
+          git switch -c feat/radar-relacional-lab
+      - name: Instalar prototipo e motor de evidencia
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p src/radarLab tests
+          cat > src/radarLab/identityEngine.mjs <<'CONEXIA_RADAR_IDENTITYENGINE_MJS'
+          // CONEXIA Radar — evidence-based identity resolution, privacy-first.
+          // Inputs are user-provided, consented or permitted public profile records. No scraping.
+          const norm = v => String(v ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
+          const words = v => new Set(norm(v).split(/[^a-z0-9]+/).filter(x=>x.length>=2));
+          const overlap = (a,b) => {
+            const A=words(a), B=words(b);
+            if (!A.size || !B.size) return 0;
+            let shared=0; for (const x of A) if(B.has(x))shared++;
+            return shared / Math.max(A.size,B.size);
+          };
+          const safeUrl = value => {
+            try { const u=new URL(String(value));if(u.protocol!=='https:' && u.protocol!=='http:')return null;
+              const h=u.hostname.toLowerCase().replace(/^www\./,'');
+              if(!h || h==='localhost'|| h.endsWith('.local') || /^(\d{1,3}\.){3}\d{1,3}$/.test(h))return null;
+              return {host:h,path:u.pathname.replace(/\/$/,'').toLowerCase()};
+            } catch {return null;}
+          };
+          const SIGNALS = Object.freeze({
+            exactProfile:{weight:48,reason:'Mesmo endereço de perfil cadastrado'},
+            exactHandle:{weight:30,reason:'Mesmo identificador social na mesma plataforma'},
+            fullName:{weight:17,reason:'Nome completo consistente'},
+            partialName:{weight:7,reason:'Parte do nome consistente'},
+            company:{weight:12,reason:'Empresa compatível'},
+            role:{weight:6,reason:'Cargo compatível'},
+            city:{weight:5,reason:'Cidade compatível'},
+            verifiedCrosslink:{weight:20,reason:'Vínculo explícito entre perfis verificado'},
+            conflictProfile:{weight:-60,reason:'Conflito com perfil cadastrado na mesma plataforma'},
+            conflictCompany:{weight:-12,reason:'Empresa divergente (pode estar desatualizada)'},
+            conflictName:{weight:-22,reason:'Nome incompatível'},
+          });
+          export const supportedSources=['linkedin','instagram','facebook','tiktok','x','youtube','bluesky','website','news'];
+          const cleanSource = source => norm(source).replace(/[^a-z]/g,'');
+          const profileKey = p => {
+            const u=safeUrl(p?.url);
+            if (!u) return null;
+            return `${u.host}${u.path}`;
+          };
+          const handle = p => norm(p?.handle||'').replace(/^@/,'').replace(/[^a-z0-9._-]/g,'');
+          const publicProfile = p => p && typeof p==='object' && supportedSources.includes(cleanSource(p.platform)) && Boolean(profileKey(p)||handle(p));
+          export function assessCandidate(contact,candidate) {
+            if(!contact || !candidate) throw new TypeError('Contato e candidato são obrigatórios');
+            const factors=[]; const add=(code,info)=>factors.push({code,impact:SIGNALS[code].weight,reason:SIGNALS[code].reason,...(info?{detail:info}:{})});
+            const known=(contact.profiles||[]).filter(publicProfile);
+            const proposed=(candidate.profiles||[]).filter(publicProfile);
+            let exact=false, conflict=false;
+            for (const p of proposed) {
+              const same=known.filter(k=>cleanSource(k.platform)===cleanSource(p.platform));
+              const pk=profileKey(p),ph=handle(p);
+              const match=same.some(k=>(pk && profileKey(k)===pk)||(ph && handle(k)===ph));
+              if(match){if(!exact){add(pk && same.some(k=>profileKey(k)===pk)?'exactProfile':'exactHandle');exact=true;}}
+              else if(same.length && p.assertedSamePerson===true) { // contradictions are only assessed when candidate explicitly claims same social identity
+                conflict=true; add('conflictProfile');
+              }
+            }
+            const nameScore=overlap(contact.name,candidate.name);
+            if(nameScore>=0.99 && words(contact.name).size>=2)add('fullName');
+            else if(nameScore>=0.5)add('partialName');
+            else if(norm(contact.name) && norm(candidate.name))add('conflictName');
+            if(norm(contact.company) && norm(candidate.company)) {
+              if(overlap(contact.company,candidate.company)>=0.7)add('company');
+              else add('conflictCompany');
+            }
+            if(overlap(contact.role,candidate.role)>=0.7 && norm(contact.role))add('role');
+            if(norm(contact.city) && norm(contact.city)===norm(candidate.city))add('city');
+            if(candidate.verifiedCrosslink===true && candidate.crosslinkEvidenceUrl && safeUrl(candidate.crosslinkEvidenceUrl))add('verifiedCrosslink');
+            const score=Math.max(0,Math.min(100,Math.round(8+factors.reduce((sum,f)=>sum+f.impact,0))));
+            // No auto-merge based on name, company, city or unverified manual crosslink.
+            const independent= new Set(factors.filter(f=>f.impact>0 && !['fullName','partialName'].includes(f.code)).map(f=>f.code)).size;
+            const decision=conflict?'conflito':score>=75 && exact && independent>=1?'possivel_correspondencia_forte':score>=45?'revisar':'insuficiente';
+            return {score,decision,requiresHumanConfirmation:true,signals:factors, candidateProfiles:proposed.map(p=>({platform:p.platform,url:p.url||null,handle:p.handle||null})),rule:'Nunca mesclar automaticamente, nunca identificar apenas pelo nome.'};
+          }
+          const EVENTS={promotion:['promovido','promovida','promotion','novo cargo','new role'],job:['nova empresa','new job','joined','novo desafio','nova posicao'],recognition:['premio','premiada','premiado','award','reconhecimento'],publication:['artigo','publicou','published','entrevista','interview'],project:['novo projeto','new project','lancamento','lançamento']};
+          export function classifyUpdate({text='',sourceUrl='',publishedAt=null,verifiedProfile=false}={}) {
+            const url=safeUrl(sourceUrl);
+            if(!url) return {status:'invalid_source',eventType:null,confidence:'none',requiresReview:true};
+            const t=norm(text);let eventType='other';
+            for(const [type,terms] of Object.entries(EVENTS))if(terms.some(term=>t.includes(norm(term)))){eventType=type;break;}
+            const validDate=publishedAt && !Number.isNaN(Date.parse(publishedAt)) ? new Date(publishedAt).toISOString():null;
+            return {status:'candidate_update',eventType,confidence:verifiedProfile?'source-linked':'unverified',requiresReview:true,source:`${url.host}${url.path}`,publishedAt:validDate,
+              note:'Classificação heurística; o evento não foi verificado nem vinculado a uma pessoa real.'};
+          }
+          CONEXIA_RADAR_IDENTITYENGINE_MJS
+          cat > src/radarLab/main.jsx <<'CONEXIA_RADAR_MAIN_JSX'
+          import React,{useState} from 'react';
+          import {createRoot} from 'react-dom/client';
+          import {assessCandidate,classifyUpdate,supportedSources} from './identityEngine.mjs';
+          const gold='#d4b15a',muted='#a39c88',bg='#10100f',panel='#1b1a17',line='#49402d';
+          const sample={name:'Ana Pereira',company:'Empresa Aurora',role:'Gerente de Produtos',city:'Campinas',profiles:[{platform:'linkedin',url:'https://linkedin.com/in/ana-pereira-2026'}]};
+          const input={background:'#24221d',color:'#f8f4e8',border:`1px solid ${line}`,borderRadius:10,padding:12,width:'100%',boxSizing:'border-box',fontSize:15};
+          const label={color:muted,fontSize:12,marginBottom:5,display:'block'};
+          function App(){
+           const [name,setName]=useState(sample.name),[company,setCompany]=useState(sample.company),[role,setRole]=useState(sample.role),[city,setCity]=useState(sample.city),[platform,setPlatform]=useState('linkedin'),[url,setUrl]=useState(sample.profiles[0].url),[source,setSource]=useState('https://example.org/publicacao'),[update,setUpdate]=useState('Fui promovida a uma nova posição profissional.'),[result,setResult]=useState(null),[event,setEvent]=useState(null);
+           const check=()=>setResult(assessCandidate(sample,{name,company,role,city,profiles:[{platform,url}]}));
+           const scan=()=>setEvent(classifyUpdate({text:update,sourceUrl:source}));
+           const field=(name,value,change)=> <label style={{display:'block',minWidth:0}}><span style={label}>{name}</span><input style={input} value={value} onChange={e=>change(e.target.value)} /></label>;
+           return <div style={{fontFamily:'Inter,system-ui,sans-serif',color:'#f8f4e8',background:bg,minHeight:'100vh',padding:'24px max(14px, calc((100vw - 1020px) / 2))'}}>
+             <header style={{padding:'6px 10px 25px'}}><div style={{color:gold,fontWeight:800,letterSpacing:3,fontSize:12}}>CONÉXIA / LABORATÓRIO ISOLADO</div><h1 style={{fontSize:'clamp(30px,6vw,48px)',lineHeight:1.09,margin:'10px 0'}}>Radar de Identidade <span style={{color:gold}}>e Contexto</span></h1><p style={{color:muted,maxWidth:770,lineHeight:1.6}}>Demonstração local com contato fictício. Não acessa contas, não pesquisa pessoas reais, não usa CPF, não grava dados e não envia informações a servidores.</p></header>
+             <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,430px),1fr))',gap:16,padding:'0 10px'}}>
+              <section style={{background:panel,border:`1px solid ${line}`,borderRadius:18,padding:20}}><div style={{fontSize:12,color:gold,fontWeight:800,letterSpacing:1.3}}>01 / RESOLUÇÃO DE IDENTIDADE</div><h2>Quem é essa pessoa?</h2><p style={{color:muted,fontSize:13,lineHeight:1.6}}>Comparação com um contato fictício da base: <b>Ana Pereira</b>, Empresa Aurora, Campinas, LinkedIn de referência já informado.</p><div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>{field('Nome',name,setName)}{field('Empresa',company,setCompany)}{field('Cargo',role,setRole)}{field('Cidade',city,setCity)}</div><div style={{marginTop:11,display:'grid',gap:10}}><label><span style={label}>Plataforma</span><select style={input} value={platform} onChange={e=>setPlatform(e.target.value)}>{supportedSources.map(s=><option key={s} value={s}>{s}</option>)}</select></label>{field('URL do perfil público',url,setUrl)}</div><button onClick={check} style={{...input,background:gold,color:bg,fontWeight:800,marginTop:14,cursor:'pointer'}}>Analisar correspondência</button>{result&&<div role="status" style={{marginTop:14,border:`1px solid ${line}`,borderRadius:12,padding:14}}><div style={{color:gold,fontSize:24,fontWeight:800}}>{result.score}/100</div><b>{({possivel_correspondencia_forte:'Possível correspondência forte',revisar:'Revisão necessária',insuficiente:'Evidência insuficiente',conflito:'Conflito de identidade'})[result.decision]}</b><p style={{color:muted,fontSize:12}}>A pontuação é uma heurística do protótipo, não uma probabilidade estatística. Sempre exige confirmação humana.</p>{result.signals.map((s,i)=><div key={i} style={{display:'flex',justifyContent:'space-between',gap:10,fontSize:12,padding:'6px 0',borderBottom:`1px solid ${line}`}}><span>{s.reason}</span><strong style={{color:s.impact>=0?'#a5ddaa':'#f2a29d'}}>{s.impact>0?'+':''}{s.impact}</strong></div>)}</div>}</section>
+              <section style={{background:panel,border:`1px solid ${line}`,borderRadius:18,padding:20}}><div style={{fontSize:12,color:gold,fontWeight:800,letterSpacing:1.3}}>02 / INTERPRETAÇÃO DE CONTEXTO</div><h2>O que aconteceu?</h2><p style={{color:muted,fontSize:13,lineHeight:1.6}}>Classifica uma publicação informada pelo usuário. A classificação não confirma autoria ou veracidade.</p>{field('URL da fonte',source,setSource)}<label style={{display:'block',marginTop:10}}><span style={label}>Trecho da publicação (fornecido pelo usuário)</span><textarea style={{...input,height:130,resize:'vertical'}} value={update} onChange={e=>setUpdate(e.target.value)}/></label><button onClick={scan} style={{...input,background:gold,color:bg,fontWeight:800,marginTop:14,cursor:'pointer'}}>Classificar acontecimento</button>{event&&<div role="status" style={{marginTop:14,border:`1px solid ${line}`,borderRadius:12,padding:14}}><b style={{color:gold}}>{event.status==='invalid_source'?'Fonte inválida':({promotion:'Promoção',job:'Mudança profissional',recognition:'Reconhecimento',publication:'Publicação',project:'Novo projeto',other:'Outro'})[event.eventType]}</b><p style={{fontSize:13,lineHeight:1.7}}>Status: {event.status}. Sempre revisar a fonte antes de associar a uma pessoa ou salvar.</p><small style={{color:muted}}>{event.note}</small></div>}</section>
+             </div><footer style={{margin:'23px 10px',borderTop:`1px solid ${line}`,paddingTop:14,color:muted,fontSize:12}}>CONÉXIA Radar · Laboratório demonstrativo · Sem integrações externas ou dados reais · Nenhuma alteração no aplicativo oficial.</footer>
+           </div>
+          }
+          createRoot(document.getElementById('radar-root')).render(<App/>);
+          CONEXIA_RADAR_MAIN_JSX
+          cat > radar-lab.html <<'CONEXIA_RADAR_RADAR_LAB_HTML'
+          <!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1.0"/><meta name="robots" content="noindex,nofollow"/><title>Laboratório Radar CONÉXIA — simulação</title></head><body style="margin:0;background:#10100f"><div id="radar-root"></div><script type="module" src="/src/radarLab/main.jsx"></script></body></html>
+          CONEXIA_RADAR_RADAR_LAB_HTML
+          cat > tests/radarIdentity.test.mjs <<'CONEXIA_RADAR_IDENTITYENGINE_TEST_MJS'
+          import test from 'node:test';import assert from 'node:assert/strict';
+          import {assessCandidate,classifyUpdate,supportedSources} from './identityEngine.mjs';
+          const contact={name:'Ana Pereira',company:'Empresa Aurora',role:'Gerente de Produtos',city:'Campinas',profiles:[{platform:'linkedin',url:'https://linkedin.com/in/ana-pereira-2026'}]};
+          test('same real profile & contextual match triggers human-reviewed strong candidate',()=>{const x=assessCandidate(contact,{name:'ANA PEREIRA',company:'Empresa Aurora',role:'Gerente de Produtos',city:'Campinas',profiles:[{platform:'linkedin',url:'https://www.linkedin.com/in/ana-pereira-2026/'}]});assert.equal(x.decision,'possivel_correspondencia_forte');assert.equal(x.requiresHumanConfirmation,true);});
+          test('homonym never auto-merges',()=>{const x=assessCandidate(contact,{name:'Ana Pereira',company:'Empresa Aurora',city:'Campinas'});assert.notEqual(x.decision,'possivel_correspondencia_forte');assert.equal(x.requiresHumanConfirmation,true);});
+          test('explicit contradictory profile is a conflict',()=>{const x=assessCandidate(contact,{name:'Ana Pereira',profiles:[{platform:'linkedin',url:'https://linkedin.com/in/other-ana',assertedSamePerson:true}]});assert.equal(x.decision,'conflito');});
+          test('different company and name is not strong',()=>{const x=assessCandidate(contact,{name:'Marcos Vieira',company:'Outra Empresa',profiles:[]});assert.notEqual(x.decision,'possivel_correspondencia_forte')});
+          test('does not contact any network and rejects local URL',()=>{assert.equal(classifyUpdate({text:'promovida',sourceUrl:'http://127.0.0.1/private'}).status,'invalid_source')});
+          test('updates always require verification',()=>{const r=classifyUpdate({text:'Fui promovida a gerente',sourceUrl:'https://example.org/post',publishedAt:'2026-11-20'});assert.equal(r.eventType,'promotion');assert.equal(r.requiresReview,true);});
+          test('supports user-specified sources only',()=>{assert.ok(supportedSources.includes('instagram'));assert.ok(supportedSources.includes('bluesky'))});
+          CONEXIA_RADAR_IDENTITYENGINE_TEST_MJS
+          cat > vite.config.js <<'CONEXIA_RADAR_VITE_CONFIG'
+          import { defineConfig } from 'vite'
+          import react from '@vitejs/plugin-react'
+          
+          // Branch de laboratorio: inclui a pagina independente sem alterar a pagina principal.
+          export default defineConfig({
+            plugins: [react()],
+            server: {
+              allowedHosts: true,
+              host: '0.0.0.0',
+              port: 5173,
+            },
+            build: {
+              rollupOptions: {
+                input: {
+                  app: 'index.html',
+                  radar: 'radar-lab.html',
+                },
+              },
+            },
+          })
+          CONEXIA_RADAR_VITE_CONFIG
+      - name: Testar sem conexao a banco
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/radarIdentity.test.mjs
+          npm ci
+          npm run build
+          test -f dist/radar-lab.html
+          test -f dist/index.html
+          git diff --check
+          test "$(git status --porcelain | wc -l)" -eq 5
+      - name: Enviar somente branch de laboratorio
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git branch --show-current)" = 'feat/radar-relacional-lab'
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- radar-lab.html vite.config.js src/radarLab/main.jsx src/radarLab/identityEngine.mjs tests/radarIdentity.test.mjs
+          git commit -m 'feat(radar): laboratorio isolado de identidade e contexto'
+          git push origin HEAD:refs/heads/feat/radar-relacional-lab
+          echo "SUCESSO: branch de laboratorio criada. MAIN, BANCO e BACKUP intocados."
