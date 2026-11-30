@@ -1,0 +1,53 @@
+
+name: Corrigir WhatsApp Semanal CONEXIA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: correcao-whatsapp-semanal
+  cancel-in-progress: false
+
+jobs:
+  corrigir:
+    name: Aplicar correcao WhatsApp
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Executar correcao
+        run: node corrigir-whatsapp-semanal.cjs
+
+      - name: Verificar arquivos alterados
+        run: |
+          git diff --check
+          node --check api/meta-whatsapp-webhook.js
+          node --check api/_lib/relationshipAssistant/notificationLog.js
+
+      - name: Salvar correcao
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add \
+            api/meta-whatsapp-webhook.js \
+            api/_lib/relationshipAssistant/notificationLog.js
+
+          if git diff --cached --quiet; then
+            echo "Nenhuma alteracao pendente."
+          else
+            git commit -m "fix: registrar entrega WhatsApp Meta"
+            git push
+          fi
