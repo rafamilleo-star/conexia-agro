@@ -1,0 +1,14 @@
+
+# CONEXIA - Regras de rastreamento
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: *
+Allow: /
