@@ -27,10 +27,16 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Executar correcao
-        run: node corrigir-whatsapp-semanal.cjs
+      - name: Verificar arquivos
+        run: |
+          test -f .github/workflows/corrigir-whatsapp-semanal.cjs
+          test -f api/meta-whatsapp-webhook.js
+          test -f api/_lib/relationshipAssistant/notificationLog.js
 
-      - name: Verificar arquivos alterados
+      - name: Executar correcao
+        run: node .github/workflows/corrigir-whatsapp-semanal.cjs
+
+      - name: Validar codigo
         run: |
           git diff --check
           node --check api/meta-whatsapp-webhook.js
