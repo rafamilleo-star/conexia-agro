@@ -4,6 +4,7 @@
 // e troca somente a camada de transporte para Meta Cloud API.
 
 import { handleIncomingMessage, handleSharedContactData, handleIncomingPhoto } from './whatsapp-webhook.js';
+import { supabaseRest as updateNotification } from './_lib/relationshipAssistant/notificationLog.js';
 import {
   getMetaWhatsAppConfig,
   assertMetaWhatsAppConfig,
@@ -404,8 +405,94 @@ export default async function handler(req, res) {
             ? value.messages
             : [];
 
-        // Eventos de status também chegam aqui.
-        // Se não houver messages, simplesmente ignora.
+        // Registrar confirmacoes de entrega da Meta.
+        const deliveryEvents =
+          Array.isArray(value.statuses)
+            ? value.statuses
+            : [];
+
+        for (const event of deliveryEvents) {
+          const providerId =
+            typeof event?.id === 'string'
+              ? event.id
+              : '';
+
+          const state = event?.status;
+
+          if (
+            !providerId ||
+            !['sent', 'delivered', 'read', 'failed']
+              .includes(state)
+          ) {
+            continue;
+          }
+
+          try {
+            const rows = await updateNotification(
+              'notification_log?provider_message_id=eq.' +
+              encodeURIComponent(providerId) +
+              '&select=id,status&limit=1'
+            );
+
+            const row = rows?.[0];
+
+            if (!row) continue;
+
+            const current = row.status;
+
+            // Nao rebaixar status mais avancados.
+            if (
+              current === 'read' ||
+              (
+                current === 'delivered' &&
+                state !== 'read'
+              ) ||
+              (
+                current === 'failed' &&
+                state === 'sent'
+              ) ||
+              (
+                state === 'sent' &&
+                ['sent', 'delivered', 'read']
+                  .includes(current)
+              )
+            ) {
+              continue;
+            }
+
+            const errorText =
+              state === 'failed'
+                ? String(
+                    event?.errors?.[0]?.message ||
+                    event?.errors?.[0]?.title ||
+                    'meta_delivery_failed'
+                  ).slice(0, 500)
+                : null;
+
+            await updateNotification(
+              'notification_log?id=eq.' + row.id,
+              {
+                method: 'PATCH',
+                body: JSON.stringify({
+                  status: state,
+                  failure_reason: errorText,
+                }),
+              }
+            );
+
+            console.log(
+              '[META DELIVERY]',
+              state,
+              'id-final=' + providerId.slice(-10)
+            );
+          } catch (err) {
+            console.error(
+              '[META DELIVERY] falha:',
+              err?.message
+            );
+          }
+        }
+
         if (!messages.length) {
           continue;
         }

@@ -36,7 +36,7 @@ export function buildIdempotencyKey({ userId, notificationType, scopeKey }) {
 // true se essa notificação (por chave de idempotência) já foi enviada com sucesso.
 export async function alreadySent(idempotencyKey) {
   const rows = await sb(
-    `notification_log?idempotency_key=eq.${encodeURIComponent(idempotencyKey)}&status=eq.sent&select=id&limit=1`
+    `notification_log?idempotency_key=eq.${encodeURIComponent(idempotencyKey)}&status=in.(sent,delivered,read)&select=id&limit=1`
   );
   return !!rows?.length;
 }
@@ -49,7 +49,7 @@ export async function dailyLimitReached(userId, dateISO) {
   const startUTC = new Date(`${dateISO}T00:00:00.000Z`).toISOString();
   const endUTC = new Date(`${dateISO}T23:59:59.999Z`).toISOString();
   const rows = await sb(
-    `notification_log?user_id=eq.${userId}&status=eq.sent&sent_at=gte.${startUTC}&sent_at=lte.${endUTC}&select=id&limit=1`
+    `notification_log?user_id=eq.${userId}&status=in.(sent,delivered,read)&sent_at=gte.${startUTC}&sent_at=lte.${endUTC}&select=id&limit=1`
   );
   return !!rows?.length;
 }
