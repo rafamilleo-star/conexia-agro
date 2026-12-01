@@ -184,14 +184,8 @@ jobs:
 
           panel = change(
               panel,
-              '''      message(
-                "Indicadores atualizados com sucesso."
-              );''',
-              '''      message(
-                data.hasData === false
-                  ? "Google conectado, mas sem dados consolidados."
-                  : "Indicadores atualizados com sucesso."
-              );''',
+              '"Indicadores atualizados com sucesso."',
+              'data.hasData === false ? "Google conectado, mas sem dados consolidados." : "Indicadores atualizados com sucesso."',
               "diferenciar ausencia de dados"
           )
 
