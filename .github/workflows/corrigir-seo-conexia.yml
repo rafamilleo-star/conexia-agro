@@ -1,0 +1,318 @@
+name: CONEXIA - Revisao SEO
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/corrigir-seo-conexia.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  revisar-seo:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Carregar repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Criar backup
+        shell: bash
+        run: |
+          set -euo pipefail
+          git push origin \
+            "HEAD:refs/heads/backup/seo-${GITHUB_SHA:0:12}"
+
+      - name: Corrigir estrutura SEO
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          import re
+
+          def load(path):
+              p = Path(path)
+              if not p.is_file():
+                  raise RuntimeError(f"Arquivo ausente: {path}")
+              return p.read_text(encoding="utf-8")
+
+          def save(path, content):
+              Path(path).write_text(
+                  content, encoding="utf-8"
+              )
+
+          def replace_one(text, old, new, label):
+              count = text.count(old)
+              if count != 1:
+                  raise RuntimeError(
+                      f"{label}: esperado 1, encontrado {count}"
+                  )
+              return text.replace(old, new, 1)
+
+          home_path = "index.html"
+          relation_path = (
+              "public/inteligencia-relacional.html"
+          )
+          networking_path = (
+              "public/networking-profissional.html"
+          )
+          robots_path = "public/robots.txt"
+          sitemap_path = "public/sitemap.xml"
+
+          home = load(home_path)
+          relation = load(relation_path)
+          networking = load(networking_path)
+          robots = load(robots_path)
+          sitemap = load(sitemap_path)
+
+          # 1. Canonical da pagina principal.
+          canonical = (
+              '    <link rel="canonical" '
+              'href="https://www.iagrosolucoes.com/" />'
+          )
+
+          if 'rel="canonical"' not in home:
+              home = replace_one(
+                  home,
+                  '    <title>CONÉXIA — Inteligência Relacional</title>',
+                  '    <title>CONÉXIA — Inteligência Relacional</title>'
+                  '\n' + canonical,
+                  "canonical da home"
+              )
+
+          # 2. Pagina: Inteligencia Relacional.
+          relation = replace_one(
+              relation,
+              "<title>Inteligência Relacional e Networking | CONÉXIA</title>",
+              "<title>O que é Inteligência Relacional? | CONÉXIA</title>",
+              "titulo inteligencia relacional"
+          )
+
+          relation = replace_one(
+              relation,
+              "<h1>Conexões profissionais precisam de estratégia.</h1>",
+              "<h1>O que é inteligência relacional e como desenvolver suas conexões?</h1>",
+              "H1 inteligencia relacional"
+          )
+
+          relation = replace_one(
+              relation,
+              '<meta name="description" content="Entenda o que é inteligência relacional, como fortalecer seu networking profissional e conheça o CONÉXIA, plataforma para desenvolver conexões com estratégia.">',
+              '<meta name="description" content="Descubra o que é inteligência relacional, como desenvolver relacionamentos profissionais e fortalecer seu networking com estratégia e reciprocidade.">',
+              "descricao inteligencia relacional"
+          )
+
+          extra_relation = '''
+          <section aria-labelledby="exemplos-relacionais">
+            <h2 id="exemplos-relacionais">Exemplos de inteligência relacional no trabalho</h2>
+            <p>
+              Um profissional pode usar inteligência relacional
+              para retomar contato com antigos colegas,
+              acompanhar a evolução de parceiros e manter
+              conversas relevantes mesmo quando não existe
+              uma necessidade comercial imediata.
+            </p>
+            <p>
+              A diferença está em conhecer o contexto de cada
+              pessoa, agir com reciprocidade e dar continuidade
+              aos relacionamentos ao longo do tempo.
+            </p>
+          </section>
+
+          <section aria-labelledby="perguntas-relacionais">
+            <h2 id="perguntas-relacionais">Perguntas frequentes sobre inteligência relacional</h2>
+            <h3>Inteligência relacional é o mesmo que networking?</h3>
+            <p>
+              Não exatamente. Networking é a construção e
+              manutenção de uma rede de contatos.
+              Inteligência relacional amplia essa prática
+              ao considerar confiança, contexto, qualidade
+              das interações e continuidade.
+            </p>
+            <h3>Como começar a desenvolver inteligência relacional?</h3>
+            <p>
+              Comece identificando pessoas importantes da sua
+              rede, entendendo o contexto de cada relacionamento
+              e criando uma rotina realista de contato.
+              O objetivo é cultivar relações genuínas.
+            </p>
+            <h3>Como melhorar meu networking profissional?</h3>
+            <p>
+              Conheça nosso
+              <a href="/networking-profissional.html">
+                guia prático de networking profissional
+              </a>, com um exercício organizado em quatro semanas.
+            </p>
+          </section>
+          '''
+
+          relation = replace_one(
+              relation,
+              "</main>",
+              extra_relation + "\n</main>",
+              "conteudo e link inteligencia relacional"
+          )
+
+          # 3. Pagina: Networking Profissional.
+          networking = replace_one(
+              networking,
+              "<title>Como Melhorar Seu Networking Profissional | CONÉXIA</title>",
+              "<title>Networking Profissional: Como Melhorar Sua Rede | CONÉXIA</title>",
+              "titulo networking"
+          )
+
+          extra_networking = '''
+          <section aria-labelledby="networking-erros">
+            <h2 id="networking-erros">Erros comuns no networking profissional</h2>
+            <p>
+              Entre os erros mais frequentes estão procurar
+              contatos somente para pedir favores,
+              enviar mensagens genéricas e não manter
+              continuidade depois de uma conversa importante.
+            </p>
+            <p>
+              Um networking mais consistente envolve
+              interesse genuíno, reciprocidade,
+              atenção ao contexto e acompanhamento.
+            </p>
+          </section>
+
+          <section aria-labelledby="networking-perguntas">
+            <h2 id="networking-perguntas">Perguntas frequentes sobre networking</h2>
+            <h3>Networking profissional serve apenas para conseguir emprego?</h3>
+            <p>
+              Não. Uma rede profissional pode facilitar
+              aprendizado, colaboração, troca de experiências
+              e oportunidades ao longo da carreira.
+            </p>
+            <h3>Preciso conhecer muitas pessoas?</h3>
+            <p>
+              Quantidade de contatos não garante bons
+              relacionamentos. É importante construir
+              confiança e manter conexões relevantes.
+            </p>
+            <h3>Existe uma forma de organizar meus relacionamentos?</h3>
+            <p>
+              É possível definir prioridades, registrar
+              o contexto dos contatos e criar uma rotina
+              de acompanhamento. O CONÉXIA propõe uma
+              abordagem de inteligência relacional
+              para apoiar esse processo.
+            </p>
+          </section>
+          '''
+
+          networking = replace_one(
+              networking,
+              "</main>",
+              extra_networking + "\n</main>",
+              "conteudo complementar networking"
+          )
+
+          # 4. Informar sitemap aos buscadores.
+          if "Sitemap:" not in robots:
+              robots = robots.rstrip() + (
+                  "\n\nSitemap: "
+                  "https://www.iagrosolucoes.com/sitemap.xml\n"
+              )
+
+          # 5. Validacao de estrutura, links e sitemap.
+          expected_urls = [
+              "https://www.iagrosolucoes.com/",
+              "https://www.iagrosolucoes.com/inteligencia-relacional.html",
+              "https://www.iagrosolucoes.com/networking-profissional.html"
+          ]
+
+          root = ET.fromstring(sitemap)
+          namespace = {
+              "s": "http://www.sitemaps.org/schemas/sitemap/0.9"
+          }
+          urls = [
+              node.text
+              for node in root.findall(".//s:loc", namespace)
+          ]
+
+          if sorted(urls) != sorted(expected_urls):
+              raise RuntimeError(
+                  "Sitemap difere das tres URLs aprovadas"
+              )
+
+          for path, text in [
+              (relation_path, relation),
+              (networking_path, networking)
+          ]:
+              if text.count("<h1") != 1:
+                  raise RuntimeError(f"H1 invalido: {path}")
+              if 'rel="canonical"' not in text:
+                  raise RuntimeError(f"Canonical ausente: {path}")
+              if 'href="/"' not in text:
+                  raise RuntimeError(f"Link da home ausente: {path}")
+
+          if (
+              'href="/networking-profissional.html"'
+              not in relation
+          ):
+              raise RuntimeError("Link cruzado ausente")
+
+          if (
+              'href="/inteligencia-relacional.html"'
+              not in networking
+          ):
+              raise RuntimeError("Link reverso ausente")
+
+          save(home_path, home)
+          save(relation_path, relation)
+          save(networking_path, networking)
+          save(robots_path, robots)
+
+          print("SEO validado:")
+          print("- Home com canonical")
+          print("- Titulos e conteudos aprimorados")
+          print("- Links internos nos dois sentidos")
+          print("- Sitemap identificado no robots.txt")
+          print("- Tres URLs preservadas")
+          PY
+
+          git diff --check
+
+      - name: Preparar ambiente
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Validar compilacao
+        run: npm run build
+
+      - name: Publicar somente se estiver valido
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add \
+            index.html \
+            public/inteligencia-relacional.html \
+            public/networking-profissional.html \
+            public/robots.txt
+
+          if git diff --cached --quiet; then
+            echo "Nenhuma alteracao necessaria"
+            exit 0
+          fi
+
+          git commit -m \
+            "seo: aprimorar conteudo e links do CONEXIA"
+
+          git push origin HEAD:main
