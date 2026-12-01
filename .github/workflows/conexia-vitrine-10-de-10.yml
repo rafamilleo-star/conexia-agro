@@ -1,0 +1,122 @@
+name: CONEXIA - Vitrine WhatsApp 10 de 10
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/conexia-vitrine-10-de-10.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: conexia-site-publico
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout completo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Backup da versao atual
+        shell: bash
+        run: |
+          set -euo pipefail
+          git push origin "HEAD:refs/heads/backup/vitrine-10de10-${GITHUB_SHA:0:12}"
+
+      - name: Recriar a vitrine publica sem alterar o app
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import base64, gzip, hashlib
+
+          root=Path('src/components')
+          landing=root/'ConexiaMarketing.jsx'
+          if not landing.is_file():
+              raise SystemExit('Vitrine nao localizada: nada alterado')
+          source=landing.read_text(encoding='utf-8')
+          if "import ConexiaWhatsAppShowcase from './ConexiaWhatsAppShowcase.jsx';" not in source:
+              raise SystemExit('Esta atualizacao exige a vitrine atual do CONEXIA; nao alterar outra versao')
+          if source.count('id="whatsapp-demo"'):
+              raise SystemExit('Conflito de secao de demo na pagina principal; alteracao cancelada')
+
+          # Melhora a mensagem na primeira dobra e leva diretamente a prova de uso.
+          def swap(old,new):
+              global source
+              if source.count(old)==0 and new in source:
+                  return  # Segunda execucao: alteracao ja aplicada.
+              if source.count(old)!=1:
+                  raise SystemExit('Texto da vitrine mudou: '+old[:90])
+              source=source.replace(old,new,1)
+
+          swap('Conheça mais pessoas. <em>Cuide melhor de cada relação.</em>',
+               'Conheça mais pessoas. <em>Não perca o fio das conversas.</em>')
+          swap('Guarde o que importa sobre cada contato, lembre das conversas e mantenha os próximos passos em dia. Faça isso pelo aplicativo ou pelo WhatsApp, do jeito que você já usa todos os dias.',
+               'Conheceu alguém? Guarde o contexto. Saiu de uma reunião? Registre o que aconteceu. Precisa retomar a conversa? Pergunte ao CONÉXIA pelo WhatsApp — sem aprender a usar mais um sistema.')
+          swap('<button className="cx-btn cx-btn-ghost" onClick={()=>jump(\'ferramentas\')}>Explorar as ferramentas <ArrowUpRight size={17}/></button>',
+               '<button className="cx-btn cx-btn-ghost" onClick={()=>jump(\'whatsapp-demo\')}>Ver como funciona no WhatsApp <ArrowUpRight size={17}/></button>')
+          swap('<div className="cx-hero-phone"><Phone id="home" label="Sua atenção hoje"/></div>',
+               '<div className="cx-hero-phone"><Phone id="whatsapp" label="WhatsApp"/></div>')
+          swap('<span><CheckCircle2 size={15}/> Inteligência contextual</span><span><CheckCircle2 size={15}/> Ação com propósito</span>',
+               '<span><CheckCircle2 size={15}/> Histórico das conversas</span><span><CheckCircle2 size={15}/> WhatsApp e aplicativo</span>')
+          swap('Uma plataforma. <em>Uma jornada conectada.</em>', 'Uma plataforma. <em>Tudo sobre as suas relações em um lugar.</em>') if 'Uma plataforma. <em>Uma jornada conectada.</em>' in source else None
+          swap('Seu contexto faz toda a diferença.', 'Sua história ajuda o CONÉXIA a fazer sentido para você.')
+          swap('Uma inteligência que parte do seu contexto.', 'Uma assistente que conhece o contexto que você registrou.')
+          swap('Menos respostas genéricas. Mais apoio para o próximo movimento.', 'Prepare uma conversa com o que já sabe sobre a pessoa.')
+          swap('Uma jornada prática para sair da intenção e começar a agir.', 'Quatro semanas de práticas para cuidar melhor da sua rede.')
+          swap('Uma pessoa relevante, uma razão e um próximo movimento.', 'Uma pessoa que merece atenção e uma sugestão do que fazer.')
+          swap('É o elo entre saber quem está na sua rede e compreender o que pode merecer sua atenção.', 'Ajuda você a escolher quem procurar e por onde começar, a partir das informações disponíveis.')
+          swap('Descubra seu perfil relacional e construa sua própria jornada no CONÉXIA.', 'Comece pelo cadastro e veja como fica mais fácil lembrar das pessoas e acompanhar as conversas.')
+
+          landing.write_text(source,encoding='utf-8')
+          assets = {'ConexiaWhatsAppShowcase.jsx': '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', 'ConexiaWhatsAppShowcase.css': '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'}
+          checks = {'ConexiaWhatsAppShowcase.jsx': '816a43609ac9524d5ce78022cc370b61df7300aa41e8b0d5364385845b0cc8d9', 'ConexiaWhatsAppShowcase.css': '2fac1c34554e2799cd82030bcb349b9997605abbbef46de120b326390f857909'}
+          for name, packed in assets.items():
+              raw=gzip.decompress(base64.b64decode(packed))
+              if hashlib.sha256(raw).hexdigest()!=checks[name]:
+                  raise SystemExit('Integridade do arquivo invalida: '+name)
+              (root/name).write_bytes(raw)
+
+          jsx=(root/'ConexiaWhatsAppShowcase.jsx').read_text(encoding='utf-8')
+          assert len(jsx.split("id: '"))>=8, 'Sete cenarios esperados na demonstração'
+          assert 'Nomes, diálogos e respostas fictícios' in jsx
+          assert 'CONÉXIA' in jsx and 'WhatsApp' in jsx
+          assert 'onSignup' in source and 'onLogin' in source
+          assert source.count('<ConexiaWhatsAppShowcase onSignup={onSignup}/>')==1
+          assert source.count('cx-module-section')>=1 and "id=\"quem-somos\"" in source
+          assert 'inteligencia-relacional.html' in source and 'networking-profissional.html' in source
+          print('Atualizacao isolada na vitrine publica preparada.')
+          PYTHON
+          git diff --check
+
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalar dependencias travadas
+        run: npm ci
+
+      - name: Compilar todo o CONEXIA
+        run: npm run build
+
+      - name: Publicar somente com compilacao aprovada
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/components/ConexiaMarketing.jsx src/components/ConexiaWhatsAppShowcase.jsx src/components/ConexiaWhatsAppShowcase.css
+          if git diff --cached --quiet; then
+            echo "Nada mais a alterar"
+            exit 0
+          fi
+          git commit -m "feat: vitrine CONEXIA 10de10 - conversas e narrativa WhatsApp"
+          git push origin HEAD:main
