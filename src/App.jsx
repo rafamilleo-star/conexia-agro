@@ -2,6 +2,7 @@ import { flushSync } from "react-dom";
 import { AbaIA } from './components/AbaIA';
 import HomeToday from './components/HomeToday';
 import ConexiaV2Hub from './components/ConexiaV2Hub';
+import ConexiaMarketing from './components/ConexiaMarketing';
 import SearchConsolePanel from './components/SearchConsolePanel';
 import ConexiaLabHome from './components/ConexiaLabHome';
 import ConexiaCircleNetwork from "./components/ConexiaCircleNetwork";
@@ -7193,7 +7194,11 @@ function App() {
         </div>
       )}
       {state === "reset_password" && <ResetPassword onDone={handlePasswordUpdated} />}
-      {state === "landing"      && <PublicLanding onSignup={() => setState("auth_signup")} onLogin={() => setState("auth_login")} urlKey={urlKey} />}
+      {state === "landing" && (
+        urlKey ?
+          <PublicLanding onSignup={() => setState("auth_signup")} onLogin={() => setState("auth_login")} urlKey={urlKey} /> :
+          <ConexiaMarketing onSignup={() => setState("auth_signup")} onLogin={() => setState("auth_login")} />
+      )}
       {state === "auth_signup"  && <Auth onAuth={handleAuth} initialMode="signup" />}
       {state === "auth_login"   && <Auth onAuth={handleAuth} initialMode="login" />}
       {state === "onboard"      && user && (
