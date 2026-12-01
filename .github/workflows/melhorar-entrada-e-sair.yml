@@ -148,7 +148,7 @@ jobs:
               "Prepare conversas"
             ].map(text => (
               <span key={text} style={{
-                border: 1px solid ${C.gL},
+                border: 1px solid rgba(203,165,78,0.30)",
                 borderRadius: 30,
                 padding: "9px 13px",
                 color: C.gold,
@@ -191,7 +191,7 @@ jobs:
               type="button"
               onClick={onLogin}
               style={{
-                border: 1px solid ${C.gL},
+                border: 1px solid rgba(203,165,78,0.30)",
                 borderRadius: 11,
                 padding: "14px 22px",
                 minHeight: 48,
