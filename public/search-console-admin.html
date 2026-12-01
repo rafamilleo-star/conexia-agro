@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>CONÉXIA | Search Console</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: #08151c;
+      color: #eff7f5;
+      font-family: Arial, sans-serif;
+      line-height: 1.5;
+    }
+
+    main {
+      max-width: 920px;
+      margin: auto;
+      padding: 24px 16px 55px;
+    }
+
+    h1 {
+      font-size: 27px;
+      margin: 12px 0 4px;
+    }
+
+    h2 {
+      font-size: 19px;
+      margin-top: 0;
+    }
+
+    p {
+      color: #afc1c2;
+    }
+
+    .brand {
+      color: #57dfbc;
+      font-weight: bold;
+      letter-spacing: 2px;
+    }
+
+    .card {
+      background: #10242d;
+      border: 1px solid #24434b;
+      border-radius: 17px;
+      padding: 20px;
+      margin-top: 18px;
+    }
+
+    label {
+      display: block;
+      margin: 14px 0 5px;
+      color: #d8e8e6;
+      font-size: 14px;
+    }
+
+    input {
+      width: 100%;
+      background: #07171e;
+      border: 1px solid #34535b;
+      border-radius: 9px;
+      padding: 13px;
+      color: white;
+      font-size: 15px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 13px 17px;
+      margin: 12px 8px 0 0;
+      background: #49d4b0;
+      color: #06221b;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: #24434b;
+      color: white;
+    }
+
+    button:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+    }
+
+    .status {
+      background: #17313a;
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 14px;
+      overflow-wrap: anywhere;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns:
+        repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .metric {
+      background: #17313a;
+      border-radius: 12px;
+      padding: 15px;
+    }
+
+    .metric strong {
+      display: block;
+      font-size: 24px;
+      color: #56e1bd;
+    }
+
+    .metric span {
+      color: #a9c1c1;
+      font-size: 12px;
+    }
+
+    .chart {
+      display: flex;
+      align-items: flex-end;
+      gap: 3px;
+      height: 160px;
+      padding-top: 12px;
+      border-bottom: 1px solid #45616a;
+      overflow: hidden;
+    }
+
+    .bar {
+      flex: 1;
+      background: #42cda8;
+      min-width: 3px;
+      border-radius: 4px 4px 0 0;
+    }
+
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 13px;
+    }
+
+    th, td {
+      padding: 10px 6px;
+      text-align: left;
+      border-bottom: 1px solid #31505a;
+      overflow-wrap: anywhere;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    a {
+      color: #64e3c1;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .muted {
+      color: #96afb2;
+      font-size: 12px;
+    }
+
+    @media (min-width: 650px) {
+      .metrics {
+        grid-template-columns:
+          repeat(4, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+
+<body>
+<main>
+  <div class="brand">CONÉXIA</div>
+  <h1>Inteligência de Busca</h1>
+  <p>
+    Google Search Console |
+    Painel administrativo
+  </p>
+
+  <div class="card">
+    <h2>Segurança e conexão</h2>
+
+    <p>
+      A configuração utiliza a sessão
+      administrativa do CONÉXIA.
+      As credenciais são enviadas apenas
+      ao servidor para armazenamento
+      criptografado.
+    </p>
+
+    <button id="checkBtn" class="secondary">
+      Verificar conexão
+    </button>
+
+    <div id="status" class="status">
+      Verificando sessão...
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Configurar Google</h2>
+
+    <p>
+      Utilize o cliente OAuth exclusivo
+      do Search Console criado no
+      Google Cloud.
+    </p>
+
+    <label for="clientId">
+      Google Client ID
+    </label>
+    <input
+      id="clientId"
+      type="text"
+      autocomplete="off"
+      spellcheck="false"
+      placeholder="...apps.googleusercontent.com">
+
+    <label for="clientSecret">
+      Google Client Secret
+    </label>
+    <input
+      id="clientSecret"
+      type="password"
+      autocomplete="off"
+      spellcheck="false"
+      placeholder="Segredo do cliente OAuth">
+
+    <button id="saveBtn">
+      Salvar configuração
+    </button>
+
+    <p class="muted">
+      Nunca compartilhe o Client Secret
+      por WhatsApp, GitHub ou ChatGPT.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Autorizar acesso ao Google</h2>
+
+    <p>
+      Depois de salvar a configuração,
+      autorize a leitura das métricas
+      do Search Console.
+    </p>
+
+    <button id="connectBtn">
+      Conectar Google
+    </button>
+  </div>
+
+  <div class="card">
+    <h2>Desempenho orgânico</h2>
+
+    <button id="loadBtn">
+      Atualizar indicadores
+    </button>
+
+    <p id="period" class="muted">
+      Últimos 30 dias disponíveis
+    </p>
+
+    <div class="metrics">
+      <div class="metric">
+        <strong id="clicks">—</strong>
+        <span>Cliques</span>
+      </div>
+
+      <div class="metric">
+        <strong id="impressions">—</strong>
+        <span>Impressões</span>
+      </div>
+
+      <div class="metric">
+        <strong id="ctr">—</strong>
+        <span>CTR</span>
+      </div>
+
+      <div class="metric">
+        <strong id="position">—</strong>
+        <span>Posição média</span>
+      </div>
+    </div>
+
+    <h2 style="margin-top:25px">
+      Evolução dos cliques
+    </h2>
+    <div id="chart" class="chart"></div>
+  </div>
+
+  <div class="card">
+    <h2>Principais buscas</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Pesquisa</th>
+            <th>Cliques</th>
+            <th>Impressões</th>
+          </tr>
+        </thead>
+        <tbody id="queries"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Páginas encontradas no Google</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Página</th>
+            <th>Cliques</th>
+            <th>Impressões</th>
+          </tr>
+        </thead>
+        <tbody id="pages"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <p class="muted">
+    Painel exclusivo de configuração.
+    A autorização e os dados são
+    validados pelo servidor.
+  </p>
+
+  <a href="/">
+    Voltar ao CONÉXIA
+  </a>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  const PROJECT_REF = "goopogicgwqqovmphqrj";
+  const SESSION_KEY =
+    "sb-" + PROJECT_REF + "-auth-token";
+
+  const $ = id =>
+    document.getElementById(id);
+
+  const format = value =>
+    new Intl.NumberFormat("pt-BR")
+      .format(Number(value) || 0);
+
+  function message(text) {
+    $("status").textContent = text;
+  }
+
+  function sessionToken() {
+    try {
+      const raw = localStorage.getItem(
+        SESSION_KEY
+      );
+
+      if (!raw) return null;
+
+      const session = JSON.parse(raw);
+
+      if (
+        !session ||
+        !session.access_token ||
+        !session.expires_at ||
+        session.expires_at * 1000 <= Date.now()
+      ) {
+        return null;
+      }
+
+      return session.access_token;
+
+    } catch (error) {
+      return null;
+    }
+  }
+
+  async function api(path, method, body) {
+    const token = sessionToken();
+
+    if (!token) {
+      throw new Error(
+        "Entre primeiro no CONÉXIA " +
+        "com sua conta administrativa " +
+        "neste mesmo navegador."
+      );
+    }
+
+    const response = await fetch(path, {
+      method: method || "GET",
+      cache: "no-store",
+      headers: {
+        Authorization: "Bearer " + token,
+        ...(body ? {
+          "Content-Type": "application/json"
+        } : {})
+      },
+      body: body
+        ? JSON.stringify(body)
+        : undefined
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || "Falha na solicitação"
+      );
+    }
+
+    return data;
+  }
+
+  async function checkStatus() {
+    message("Verificando configuração...");
+
+    try {
+      const data = await api(
+        "/api/search-console-config"
+      );
+
+      if (data.googleAuthorized) {
+        message(
+          "Google autorizado. " +
+          "Os indicadores podem ser consultados."
+        );
+      } else if (data.clientConfigured) {
+        message(
+          "Credenciais cadastradas. " +
+          "Falta autorizar a conta Google."
+        );
+      } else {
+        message(
+          "Administrador autenticado. " +
+          "Cadastre as credenciais Google."
+        );
+      }
+
+    } catch (error) {
+      message(error.message);
+    }
+  }
+
+  async function saveConfig() {
+    const clientId = $("clientId").value.trim();
+    const clientSecret =
+      $("clientSecret").value.trim();
+
+    if (!clientId || !clientSecret) {
+      message(
+        "Preencha o Client ID e o Client Secret."
+      );
+      return;
+    }
+
+    if (!confirm(
+      "Salvar nova configuração? " +
+      "Isso substitui as credenciais " +
+      "e invalida a autorização anterior."
+    )) {
+      return;
+    }
+
+    $("saveBtn").disabled = true;
+    message("Salvando configuração...");
+
+    try {
+      await api(
+        "/api/search-console-config",
+        "POST",
+        {
+          clientId,
+          clientSecret
+        }
+      );
+
+      $("clientId").value = "";
+      $("clientSecret").value = "";
+
+      message(
+        "Credenciais armazenadas. " +
+        "Agora conecte sua conta Google."
+      );
+
+    } catch (error) {
+      message(error.message);
+
+    } finally {
+      $("saveBtn").disabled = false;
+    }
+  }
+
+  async function connectGoogle() {
+    $("connectBtn").disabled = true;
+    message("Preparando autorização...");
+
+    try {
+      const data = await api(
+        "/api/search-console-oauth-start"
+      );
+
+      const url = new URL(data.authUrl);
+
+      if (
+        url.protocol !== "https:" ||
+        url.hostname !== "accounts.google.com"
+      ) {
+        throw new Error(
+          "Endereço de autorização inválido"
+        );
+      }
+
+      window.location.assign(url.href);
+
+    } catch (error) {
+      message(error.message);
+      $("connectBtn").disabled = false;
+    }
+  }
+
+  function renderTable(id, rows) {
+    const tbody = $(id);
+    tbody.replaceChildren();
+
+    if (!rows.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 3;
+      td.textContent = "Sem dados disponíveis.";
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+
+    rows.slice(0, 15).forEach(row => {
+      const tr = document.createElement("tr");
+
+      [
+        row.keys?.[0] || "—",
+        format(row.clicks),
+        format(row.impressions)
+      ].forEach(value => {
+        const td = document.createElement("td");
+        td.textContent = value;
+        tr.appendChild(td);
+      });
+
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderChart(rows) {
+    const chart = $("chart");
+    chart.replaceChildren();
+
+    const ordered = [...rows].sort(
+      (a, b) =>
+        String(a.keys?.[0]).localeCompare(
+          String(b.keys?.[0])
+        )
+    );
+
+    const max = Math.max(
+      1,
+      ...ordered.map(x => Number(x.clicks) || 0)
+    );
+
+    ordered.forEach(row => {
+      const bar = document.createElement("div");
+      const clicks = Number(row.clicks) || 0;
+
+      bar.className = "bar";
+      bar.style.height =
+        Math.max(2, (clicks / max) * 100) + "%";
+
+      bar.title =
+        (row.keys?.[0] || "") +
+        ": " + clicks + " cliques";
+
+      chart.appendChild(bar);
+    });
+  }
+
+  async function loadMetrics() {
+    $("loadBtn").disabled = true;
+    message("Consultando dados do Google...");
+
+    try {
+      const data = await api(
+        "/api/search-console-metrics"
+      );
+
+      $("clicks").textContent =
+        format(data.summary.clicks);
+
+      $("impressions").textContent =
+        format(data.summary.impressions);
+
+      $("ctr").textContent =
+        (
+          (Number(data.summary.ctr) || 0) * 100
+        ).toFixed(2).replace(".", ",") + "%";
+
+      $("position").textContent =
+        Number(
+          data.summary.position || 0
+        ).toFixed(1).replace(".", ",");
+
+      $("period").textContent =
+        "Período: " +
+        data.period.start +
+        " a " +
+        data.period.end;
+
+      renderChart(data.daily || []);
+      renderTable(
+        "queries",
+        data.queries || []
+      );
+      renderTable(
+        "pages",
+        data.pages || []
+      );
+
+      message(
+        "Indicadores atualizados com sucesso."
+      );
+
+    } catch (error) {
+      message(error.message);
+
+    } finally {
+      $("loadBtn").disabled = false;
+    }
+  }
+
+  $("checkBtn").onclick = checkStatus;
+  $("saveBtn").onclick = saveConfig;
+  $("connectBtn").onclick = connectGoogle;
+  $("loadBtn").onclick = loadMetrics;
+
+  checkStatus();
+})();
+</script>
+</body>
+</html>
