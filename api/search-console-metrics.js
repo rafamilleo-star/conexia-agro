@@ -1,5 +1,7 @@
 import {
   adminId,
+  db,
+  decrypt,
   readRefreshToken,
   response,
   SITE
@@ -14,25 +16,45 @@ function dateUTC(offset) {
   return date.toISOString().slice(0, 10);
 }
 
-async function getAccessToken() {
-  const clientId = process.env.GSC_CLIENT_ID;
-  const clientSecret =
-    process.env.GSC_CLIENT_SECRET;
+async function getGoogleCredentials() {
+  const rows = await db(
+    "gsc_secure_connection" +
+    "?singleton_id=eq.1" +
+    "&select=oauth_client_id," +
+    "oauth_client_secret_ciphertext"
+  );
 
-  if (!clientId || !clientSecret) {
+  const config = rows?.[0];
+
+  if (
+    !config?.oauth_client_id ||
+    !config?.oauth_client_secret_ciphertext
+  ) {
     throw new Error("GSC_NOT_CONFIGURED");
   }
 
-  // Recupera token protegido do Supabase
-  const refreshToken = await readRefreshToken();
+  return {
+    clientId: config.oauth_client_id,
+    clientSecret: decrypt(
+      config.oauth_client_secret_ciphertext
+    )
+  };
+}
+
+async function getAccessToken() {
+  const credentials =
+    await getGoogleCredentials();
+
+  const refreshToken =
+    await readRefreshToken();
 
   if (!refreshToken) {
     throw new Error("GSC_NOT_AUTHORIZED");
   }
 
   const form = new URLSearchParams({
-    client_id: clientId,
-    client_secret: clientSecret,
+    client_id: credentials.clientId,
+    client_secret: credentials.clientSecret,
     refresh_token: refreshToken,
     grant_type: "refresh_token"
   });
@@ -142,30 +164,11 @@ export default async function handler(req, res) {
   }
 
   try {
-    // Somente o administrador principal
     const userId = await adminId(req);
 
     if (!userId) {
       return response(res, 403, {
         error: "ACCESS_DENIED"
-      });
-    }
-
-    if (
-      !process.env.GSC_CLIENT_ID ||
-      !process.env.GSC_CLIENT_SECRET
-    ) {
-      return response(res, 503, {
-        error: "GSC_NOT_CONFIGURED"
-      });
-    }
-
-    const refreshToken =
-      await readRefreshToken();
-
-    if (!refreshToken) {
-      return response(res, 503, {
-        error: "GSC_NOT_AUTHORIZED"
       });
     }
 
