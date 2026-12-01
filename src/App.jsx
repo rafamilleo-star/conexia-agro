@@ -2,6 +2,7 @@ import { flushSync } from "react-dom";
 import { AbaIA } from './components/AbaIA';
 import HomeToday from './components/HomeToday';
 import ConexiaV2Hub from './components/ConexiaV2Hub';
+import SearchConsolePanel from './components/SearchConsolePanel';
 import ConexiaLabHome from './components/ConexiaLabHome';
 import ConexiaCircleNetwork from "./components/ConexiaCircleNetwork";
 import ContactCircleField from "./components/ContactCircleField";
@@ -3989,36 +3990,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
       <div>
         <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, fontWeight: 700, color: C.txt, margin: "0 0 4px" }}>Métricas do CONÉXIA</h2>
         <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, margin: "0 0 20px" }}>Visão administrativa do produto — contas de teste do admin excluídas.</p>
-  {user?.email?.toLowerCase() === "rafaelmilleo@yahoo.com.br" && (
-    <section aria-label="Google Search Console"
-      style={{ margin: "20px 0 28px" }}>
-      <h3 style={{
-        color: C.gold,
-        marginBottom: 12
-      }}>
-        Google Search Console
-      </h3>
-      <iframe
-        title="Relatório Google Search Console"
-        src="/search-console-admin.html?report=1"
-        loading="lazy"
-        style={{
-          width: "100%",
-          height: 950,
-          border: "1px solid rgba(203,165,78,0.3)",
-          borderRadius: 14,
-          background: "#08151c"
-        }}
-      />
-      <a
-        href="/search-console-admin.html"
-        target="_blank"
-        rel="noopener noreferrer"
-        style={{ color: C.gold }}>
-        Abrir configuração completa
-      </a>
-    </section>
-  )}
+
 
 
 
@@ -4045,7 +4017,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
                 return (
                   <div key={week} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
                     <div style={{ fontFamily: "'DM Sans'", fontSize: 10, color: C.txM }}>{count}</div>
-                    <div style={{ width: "100%", height: Math.max(4, (count / max) * 90), background: C.blu, borderRadius: 3 }} />
+                    <div style={{ width: "100%", height: Math.max(4, (count / max) * 90), background: C.gold, borderRadius: 3 }} />
                     <div style={{ fontFamily: "'DM Sans'", fontSize: 9, color: C.txL }}>{week.slice(5)}</div>
                   </div>
                 );
@@ -4059,7 +4031,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
                 <div key={src} style={{ display: "flex", alignItems: "center", gap: 10 }}>
                   <div style={{ width: 140, fontFamily: "'DM Sans'", fontSize: 12, color: C.txM }}>{sourceLabels[src] || src}</div>
                   <div style={{ flex: 1, background: C.sf, borderRadius: 4, height: 18, position: "relative" }}>
-                    <div style={{ width: `${Math.max(6, (qtd / metrics.proConcedido) * 100)}%`, height: "100%", background: C.vio, borderRadius: 4 }} />
+                    <div style={{ width: `${Math.max(6, (qtd / Math.max(1, metrics.proConcedido)) * 100)}%`, height: "100%", background: C.gold, borderRadius: 4 }} />
                   </div>
                   <div style={{ width: 24, textAlign: "right", fontFamily: "'DM Sans'", fontSize: 12, color: C.txt }}>{qtd}</div>
                 </div>
@@ -4075,6 +4047,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
             )}
           </>
         )}
+        {isMetricsAdmin && <SearchConsolePanel />}
       </div>
     );
   };
