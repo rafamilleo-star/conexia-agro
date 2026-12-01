@@ -55,44 +55,16 @@ jobs:
                 signal: AbortSignal.timeout(12000)
               }
             );
-            if (!result.ok) throw new Error("GSC_SITES_LIST_FAILED_" + result.status);
-            const data = await result.json();
-            return (data.siteEntry || [])
-              .filter(function (s) {
-                return s.permissionLevel !== "siteUnverifiedUser";
-              })
-              .map(function (s) { return s.siteUrl; })
-              .filter(function (site) {
-                return [
-                  "sc-domain:iagrosolucoes.com",
-                  "https://www.iagrosolucoes.com/",
-                  "https://iagrosolucoes.com/"
-                ].includes(site);
-              });
-          }
-
-          async function queryGoogle(token, site, dimensions) {''',
-              'listagem de propriedades')
-
-          api = one(
-              api,
-              'encodeURIComponent(SITE)',
-              'encodeURIComponent(site)',
-              'propriedade dinamica'
-          )
-
-          api = one(api,
-              '''    const [daily, queries, pages] =
-              await Promise.all([
-                queryGoogle(token, ["date"]),
-                queryGoogle(token, ["query"]),
-                queryGoogle(token, ["page"])
-              ]);''',
+            '''    const [daily, queries, pages] =
+      await Promise.all([
+        queryGoogle(token, ["date"]),
+        queryGoogle(token, ["query"]),
+        queryGoogle(token, ["page"])
+      ]);''',
               '''    const properties = await listProperties(token);
             if (!properties.length) {
               return response(res, 404, { error: "GSC_PROPERTY_NOT_FOUND" });
             }
-
             const attempts = await Promise.allSettled(
               properties.map(async function (site) {
                 return {
