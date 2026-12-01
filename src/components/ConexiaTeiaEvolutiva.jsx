@@ -897,7 +897,6 @@ export default function ConexiaTeiaEvolutiva({
         >
           <svg
             viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-                        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
             style={{
               width: "100%",
               height: "100%",
