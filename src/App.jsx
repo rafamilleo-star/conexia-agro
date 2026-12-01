@@ -4071,6 +4071,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         isPro={isPro}
         hasVoiceAccess={hasVoiceAccess}
         whatsappEnabled={hasWhatsappAccess && Boolean(profile?.whatsapp)}
+        onLogout={onReset}
         onFirstPerson={() => setView('startNetwork')}
         onPerson={(id) => { setSelId(id); setRedeSubTab('pessoas'); setView('contacts'); }}
         onPrepare={(id) => { setSelId(id); setRedeSubTab('pessoas'); setView('contacts'); }}
@@ -6242,7 +6243,16 @@ function PublicLanding({ onSignup, onLogin, urlKey = "" }) {
         </div>
         <div style={{ position:"relative", zIndex:1, textAlign:"center" }}>
           <ConexiaLogo height={76} style={{ margin: "0 auto 12px", display: "block" }} />
-          <div style={{ fontFamily:"'DM Sans'", fontSize:13, color:C.txL, letterSpacing:".12em", textTransform:"uppercase", marginBottom:60 }}>{BRAND.platformTag}</div>
+          <div style={{ fontFamily:"'DM Sans'", fontSize:13, color:C.txL, letterSpacing:".12em", textTransform:"uppercase", marginBottom:16 }}>{BRAND.platformTag}</div>
+<h1 style={{ fontFamily:"'Cormorant Garamond',serif", fontSize:"clamp(30px,5vw,46px)", lineHeight:1.14, color:C.txt, maxWidth:600, margin:"0 auto 14px" }}>Relacionamentos importantes não podem depender da memória.</h1>
+<p style={{ fontFamily:"'DM Sans'", fontSize:15, lineHeight:1.55, color:C.txM, maxWidth:470, margin:"0 auto 18px" }}>Organize sua rede, receba recomendações inteligentes e saiba qual é o próximo movimento para fortalecer cada conexão.</p>
+<div style={{ display:"flex", flexWrap:"wrap", justifyContent:"center", gap:8, margin:"0 auto 20px", maxWidth:580 }}>
+  {["Organize seus contatos", "Receba recomendações", "Prepare conversas"].map(t => <span key={t} style={{ border:"1px solid rgba(203,165,78,0.3)", borderRadius:30, padding:"8px 12px", color:C.gold, background:C.card, fontSize:12, fontFamily:"'DM Sans'" }}>{t}</span>)}
+</div>
+<div data-noadvance style={{ display:"flex", justifyContent:"center", flexWrap:"wrap", gap:10, marginBottom:18 }}>
+  <button type="button" onClick={onSignup} style={{ background:C.gold, color:C.bg, border:0, borderRadius:10, padding:"13px 19px", minHeight:46, fontWeight:700, cursor:"pointer" }}>Começar gratuitamente</button>
+  <button type="button" onClick={onLogin} style={{ background:C.card, color:C.txt, border:"1px solid rgba(203,165,78,0.35)", borderRadius:10, padding:"13px 19px", minHeight:46, fontWeight:700, cursor:"pointer" }}>Já tenho conta</button>
+</div>
           <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:10, opacity:0.7 }}>
             <div style={{ fontFamily:"'DM Sans'", fontSize:11, color:C.txL, letterSpacing:".05em" }}>Role pra conhecer</div>
             <div style={{ fontSize:18, color:C.gold, animation:"bounce 1.8s infinite" }}>↓</div>

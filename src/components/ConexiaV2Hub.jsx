@@ -35,7 +35,7 @@ const shorten = (name) => String(name || '').trim().split(/\s+/)[0];
 export default function ConexiaV2Hub({
   firstName = '', userId, contacts = [], interactions = [], isPro = false,
   hasVoiceAccess = false, whatsappEnabled = false, onNavigate,
-  onFirstPerson, onPerson, onPrepare, onRegister,
+  onFirstPerson, onPerson, onPrepare, onRegister, onLogout,
 }) {
   const [showCriterion, setShowCriterion] = useState(false);
   const [previewDismissed, setPreviewDismissed] = useState([]);
@@ -80,7 +80,7 @@ export default function ConexiaV2Hub({
             <span style={{ display: 'block', fontSize: 11, color: C.txM, letterSpacing: '.05em' }}>INTELIGÊNCIA RELACIONAL</span>
           </div>
         </div>
-        <span style={{ fontSize: 11, color: C.gold, border: GOLD_BORDER, borderRadius: 20, padding: '7px 9px' }}>HOME</span>
+        <button type="button" onClick={() => { if (window.confirm('Deseja sair do CONÉXIA?')) onLogout?.(); }} aria-label="Sair da conta" style={{ background: C.card, border: BORDER, borderRadius: 10, padding: '11px 15px', minHeight: 44, color: C.txt, fontFamily: FONT, fontWeight: 700, cursor: 'pointer' }}>Sair</button>
       </header>
 
       <section aria-label="Pessoa que merece sua atenção" style={{
