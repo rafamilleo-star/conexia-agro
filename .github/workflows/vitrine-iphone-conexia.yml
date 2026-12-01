@@ -59,12 +59,50 @@ jobs:
             'ConexiaMarketing.css': 'b3251c99b781d4dd97cea59ae7b1e6d91589ad6eab05e610b0d5128c55f0b761',
           }
 
-          # Escreve somente os dois arquivos da pagina publica.
+          # Escreve os dois arquivos da pagina publica; depois valida icones e Teia.
           for name, packed in assets.items():
               data = gzip.decompress(base64.b64decode(packed))
               if hashlib.sha256(data).hexdigest() != expected[name]:
                   raise SystemExit('Arquivo danificado: ' + name)
               (root / name).write_bytes(data)
+
+          # Compatibilidade com a versao do lucide-react instalada no app.
+          # Os nomes usados nos componentes sao preservados por aliases de icones validos.
+          js = original_js.read_text(encoding='utf-8')
+          import re
+          match = re.search(r"import\s*\{([^}]+)\}\s*from\s*['\"]lucide-react['\"]", js, re.S)
+          if not match:
+              raise SystemExit('Imports dos icones nao encontrados')
+          icon_aliases = {
+              'UserRoundPlus': 'Users',
+              'UserRound': 'Users',
+              'MessagesSquare': 'MessageCircle',
+              'Mic2': 'Brain',
+              'Clock3': 'CalendarDays',
+              'ClipboardCheck': 'CheckCircle2',
+              'Compass': 'Target',
+              'ListChecks': 'CheckCircle2',
+          }
+          imports = match.group(1)
+          for missing, known in icon_aliases.items():
+              imports, num = re.subn(r'(?<![A-Za-z0-9_])' + missing + r'(?![A-Za-z0-9_])', known + ' as ' + missing, imports)
+              if num != 1:
+                  raise SystemExit('Import esperado nao encontrado: ' + missing)
+          js = js[:match.start(1)] + imports + js[match.end(1):]
+          original_js.write_text(js, encoding='utf-8')
+
+          # Corrige viewBox duplicado da Teia que tambem impedia a compilacao.
+          teia = root / 'ConexiaTeiaEvolutiva.jsx'
+          if not teia.is_file():
+              raise SystemExit('Arquivo original da Teia ausente')
+          teia_code = teia.read_text(encoding='utf-8')
+          duplicate = 'viewBox={' + chr(96) + '0 0 ${WIDTH} ${HEIGHT}' + chr(96) + '}'
+          pattern = r'(?m)^(\s*)(' + re.escape(duplicate) + r')\n\s*' + re.escape(duplicate)
+          patched, num = re.subn(pattern, lambda m: m.group(1) + m.group(2), teia_code, count=1)
+          if num != 1 and teia_code.count(duplicate) > 1:
+              raise SystemExit('Atributo SVG duplicado com estrutura inesperada')
+          if num:
+              teia.write_text(patched, encoding='utf-8')
 
           js = original_js.read_text(encoding='utf-8')
           assert 'onSignup' in js and 'onLogin' in js, 'Botoes de cadastro/login ausentes'
@@ -94,7 +132,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/components/ConexiaMarketing.jsx src/components/ConexiaMarketing.css
+          git add src/components/ConexiaMarketing.jsx src/components/ConexiaMarketing.css src/components/ConexiaTeiaEvolutiva.jsx
           if git diff --cached --quiet; then
             echo "Nenhuma alteracao necessaria"
             exit 0
