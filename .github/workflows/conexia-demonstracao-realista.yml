@@ -1,0 +1,114 @@
+name: CONEXIA - Demonstracao Realista WhatsApp
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/conexia-demonstracao-realista.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: conexia-site-publico
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir versao do repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Backup antes das alteracoes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git push origin "HEAD:refs/heads/backup/vitrine-realista-${GITHUB_SHA:0:12}"
+
+      - name: Atualizar somente vitrine publica
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import gzip, base64, hashlib
+
+          root = Path('src/components')
+          landing = root / 'ConexiaMarketing.jsx'
+          showcase = root / 'ConexiaWhatsAppShowcase.jsx'
+          if not landing.is_file() or not showcase.is_file():
+              raise SystemExit('Arquivos originais ausentes. Publicacao cancelada.')
+          source = landing.read_text(encoding='utf-8')
+          if "import ConexiaWhatsAppShowcase from './ConexiaWhatsAppShowcase.jsx';" not in source:
+              raise SystemExit('Estrutura publica alterada. Nao sobrescrever.')
+          if source.count('<ConexiaWhatsAppShowcase onSignup={onSignup}/>') != 1:
+              raise SystemExit('Showcase nao encontrado na pagina original.')
+
+          # Pequena melhoria editorial na abertura e na ficha do WhatsApp,
+          # preservando integralmente login, planos e as outras dez ferramentas.
+          changes = [
+           ('Conheceu alguém? Guarde o contexto. Saiu de uma reunião? Registre o que aconteceu. Precisa retomar a conversa? Pergunte ao CONÉXIA pelo WhatsApp — sem aprender a usar mais um sistema.',
+            'Conheceu alguém? Compartilhe o contato ou o print. Saiu de uma reunião? Mande um áudio. Precisa retomar uma conversa? Pergunte o que ficou combinado e receba as informações que você já registrou — tudo pelo WhatsApp.'),
+           ('<span><CheckCircle2 size={15}/> Diagnóstico relacional</span><span><CheckCircle2 size={15}/> Histórico das conversas</span><span><CheckCircle2 size={15}/> WhatsApp e aplicativo</span>',
+            '<span><CheckCircle2 size={15}/> Texto, áudio e prints</span><span><CheckCircle2 size={15}/> Histórico e tarefas</span><span><CheckCircle2 size={15}/> Google Calendar conectado</span>'),
+           ("description:'Pelo WhatsApp, você pode cadastrar contatos, encaminhar informações, registrar encontros, consultar sua rede e suas próximas tarefas, organizar ações e pedir análises. Pode usar texto ou áudio. Algumas consultas e orientações avançadas dependem do plano e de uma conta vinculada.'",
+            "description:'Pelo WhatsApp, você cadastra pessoas, encaminha contatos, envia prints, conta reuniões por áudio, recupera o histórico, consulta tarefas e recebe análises. Com autorização, eventos do Google Calendar também ajudam a dar contexto aos encontros. Prints exigem PRO; os demais recursos dependem do acesso da conta.'"),
+           ("differential:'Não precisa preencher um sistema depois de cada conversa. Use um hábito que você já tem para manter o histórico e os próximos passos organizados. A Teia e as demais telas mostram tudo com mais profundidade no aplicativo.'",
+            "differential:'O valor está na resposta: nomes, últimos assuntos, pendências e sugestões concretas, quando essas informações existem no histórico. O WhatsApp facilita o registro; o aplicativo aprofunda a visão. A integração Google Calendar lê eventos autorizados e não cria eventos automaticamente.'"),
+           ("example:'Acabou de conhecer um parceiro? Compartilhe o contato. Saiu de uma reunião? Conte o que foi combinado. Tem conversa amanhã? Pergunte pelo histórico e se prepare.'",
+            "example:'Pergunte: “O que ficou combinado com a Lívia?”. Em uma demonstração fictícia, o CONÉXIA recupera a conversa sobre treinamentos, a proposta pendente e sugere como retomar o assunto. Ou encaminhe um print para conferir dados e cadastrar após sua confirmação.'"),
+          ]
+          for old,new in changes:
+              if source.count(old) == 1:
+                  source = source.replace(old,new,1)
+              elif source.count(old)==0 and new in source:
+                  pass
+              else:
+                  raise SystemExit('A pagina mudou no trecho: ' + old[:90] + '. Nenhuma publicacao.')
+
+          bundled = {'ConexiaWhatsAppShowcase.jsx': 'H4sIAMdFDmsC/61cW48byXV+168ozIM1gjkcjdbX0cwI9Ay1O8bcTI5kI/Y+1HTXkLVqdtF9Gd1AQI6dGPZrEj0EayCKH4w1sEGAjRFkH8N/ol+S75y6dDfZFGcXWWglsru66tSpc77znVPV1JOpyQoxUDIqOuK1KHPVv75W9AUfB+qa/x0WslBiJq4zMxF3M2p89+EdbZ99LXpZZp4P9GiMp/jzibrGx59kUqcdcSgTlcYyO5Ivc3wbq+jZoc6iRD3gbzeZSd2zpyrP5UjZu/iqo444U8Vzkz3riIEhIQ6j5x0xRH/4eyqzZ4lCn09ylV0kJT4Nx1olMY/REccTdCZkbj8cR4aEMWkB6QemTOMwoaSMdKy2FuZ1t7uN1uqFlj8fyyLvTafDsXkeyVx1ozxHuzvb25hcbnJxraNi/mWkDURQeZTpAhchnhSxmpg0LzKZianJc32lEx3LWOUCHeeFSgt8TI04PD+b/+EXx70udXo2/7MROf0FmW9UlmMOEE6j90zlZVLIGP1LI270jRGpmqDdZJqZG8ndxQqdq6ic/wVd2A7NhPSk0Eihs46IZYE+lRhDhvlXmY7Qn8bDOpMTkqk2o67ov8CDieGOB/3hk5PL3tH5sEMdpyRkYkZOPpZlhHmnhaa5i7yMsKYGI4vCxBgSfzCnWEO2v1lRyxwyRqQkcdgb9odiX/zyjhCv8b8QOt4Vd68yra51OrrbEWk5uVIZrt3fwbdCXuHj0Fxl6GYixZTGkrhBa73r7c9Ag4lOFZpeDPoXvUFv/vv5b8+h8lNxfPb4fHBKF/4FI2MRDgf9y97wbodHHysZ+ydVNirTwpQi5+FkMirnX0wewXMidSWFEb8ulfhs/g7rX+DvTI00LXtsuq6zmA1jWmgS7W5/Im7UK5o/VmQKjahMvH/zOdkIrzqvcvb+zZ8gP5SWO1uBtmisatlErOnx+Zc3KrEWJ2mN0RYWdy0Lssgp3GX+1zTSvOSkqLwckZhYOwggr0wWw0EmXlJrYxDyk2qY75IQpAB8qvrDF6t3Vo4U868L7cUQ02z+1QuN296I0T8uml1RZKWyQ02sx+e7vOb032vxfIwmd4E6GS2xekGSXKp0bCBYmWrrFhMMcIJZQwY5kel4/ucu4EPIopSJfiXdKqkEg4pZZ6HvK1NUXbtezsyoJPMX//vfAAmDKclC30jRKzNjr0YGelKpZLciEVQGFSTdX6W/Suf/mhT1qVbrL3fFzo+2d3a64qmJ5n8FVsgE+pk4CYtM6ZR9Dmshhfp1qafKrRIZg13YMGb6GemZh3yMZSlJjCt0EGNaN9S/UClmk2FC3ENm0EkhWWFxifU308rzrk02gYV0RU8Dn9nqbFPDS0z21qa95socUnM7NFkVpkSOoFgyuIaQYdUerVuJQ/tEpgqDJY0NDJ0wCeaYK8LImq66BOTXOpvwcBMyuUJHGv/A9wIK1lyBQNpON2ftXXiTZaE1LRPcz9pCx84nZ3cmrahRScCILgFDOsOQhHV2rfLa2JraSLdaj+C8NFI/t/BN+oCanfrhxzBhqJnWpO7PAXgJMIpaALFoHnT4Kf3Dn2tIOc2gsAZMPggweUH3RFzZaMDJhbBbw8ujc3ExOD67FD3AZe+oN7wcnHcYOAGVj48tcv72fBkuGRVhBGXdJ2xcpdV5JPppJCc6HSvMnqVuh8kzAwEwpKYInkLXBvoQMEAsMhw9lxRTGG/sOmaYYGwjVUT3isxgNXEDanUhmDwKqxeX0wSr5mJxgLAMnYuazLG6UQizFL/ZFp0nwvPQVl3LJcw8srGZorHSNlDH0so/6VC/ZLWul2CouUxuMIICHqb0gB7hUbfg3xwzeTD3hPctt/qqvvrc7gwOxb7nFwk8qnDYB9C7UHFmxLboW2A69KjnH7+03cN3nsqJyUP3mUgl/ESzi9mICTXmmoLEvwkAAimeXGQdKJw5+wCwoW+CgF0rVMeDZUBihk2WQCNSslW0iNO19EoTvsEsAB+aHitUoq5B9xgqyeNBYuZ/sVDbZ6pGraw60LWC6RjqNC8J4eKKMWGA+R8wWyxToCSP1sIoycQP2hmA6qJ3c4NrF6YyZsyDxGObIstyOqHP3fXoWvUa7JDixgptOj0BQjHKWMNPg4rgxgzyibIEULJCLOaLCOFNvbKK61WOtGAENb8ijFjwLbpk/YtUTK4f30KHl9YjxQWtTl5NMquGraxgnbpsZ7U4Xkki4oqvc9g4DAO5YUgPrFYmcHbErWuiF11xzuuLQUwdjBGdtJgQbyazMkTgiXOvwXtZxto08P6jgPenkpIuMX/n2jisp5yqhvDD/qkgSjzgv8XR8cfHl73BMqD3ItDEsh7NOZViW3BjwP1yPcJKwxBiLdsBvcdLPfJrfaoK6pKCBQzM9oMJwPfwEJkIGQ7htIND4Rkw63D+dWysn/tlIpTmOO/CLESGAVOTTLhrFoQNUQeA/kQjIvyNQ0ADm5dw/QlMkqibAMOYAr0oTrCcPBwlOLUgrpz1dtBqQpneCJGJGpbJ/F2mQ+9rofzG6GgRyue/YW0DnO/vPuA0yKoLOq6AHKBmSfIhwmxClmvI+Pr4OAIjhF5IdZn5DGSLMoRYk9fxdIn+YVHV1kRqwlRkGLmD0wTrmxHMwxfgsISP6/yoj3VCvrfbJO9OKgsKNUEqvodQrQtKbyGAQbx22QTn1YBUy+LAqvvMd1tlR5MHXXFCMtcEpue8wzJXBRSZmgE1wQgox/zNrme+HoSGetIJvYmijM1aFR3XxqvjTTPPU05pjDgXVmEVw41Nh4lzlpqgOoAPz9ZCGUhJDEcyKXMmBOE2MLPZg1elsgvettqtcDQyZpSoBh59L+DRx3wzVIMCIjXLQ3VoetITvY/7Z0c9ErB/eAkCKuZvBF0f9I/6LSBVGZnNwqEMO2wDdsO9UHRphapD8p8SKkU+yYvTcbYR0CuhfOuG8pGc1LgwQ2KVFLs902AC6nMFZn4wfWLEjg3lthqQSF4kl+b0wjJ5TMnrKybmXwBiyDcpg0ndzJmJwacminwPHpfRonpJaU5IhCCPLfVUSlrEvP7S3ORnZUyJC+czYO8RmLgjISZ/KGqCjUqZxQu1ijC55NYA6FzkZ6UC7yLI9mjuigwNVIGYpU7GyqWFnpfQDCcISgvrsx66ePo1RmxqhIs6jbgnRnSyLhUVTKjgnz1Y5Nin9Qye0JSWjg7ACBwd6Iid+2MwlppZ7FaTYO89a8JA3VvnXy9UHfJQCnNEpJh/EaVYacIxuDYLg7UnWXS+Prk/ZzVec6XBlwRY06B+j27B3FvzWltnmDhYN2RhAXgqGI/DHFSDyFHlUsRLeTFpauirWru++OAftMUE5hnaLQrMOiiCYoyakjjyRqaR8sZFY3HP55Vd133eo0Nc95GHHDFCDc86JXkgF0dlQljve1ifzpvMYkMDVL8fQPVnXPzITIR0pYLUqjJeg9Mnpz1xcjy87ImfPemL/i8uTo4Pe4DF0/PL46ctKfxQ6ivpqituAFj2PwtL+Zj/0zxtghNSgFVQyspQPrzZDL0ZZ2tVSkLrUOi2qQIW+hWwxo5GC4bvlrflUxXNvyR4zS3d4oJqTvXtGzmSzAFttqTTGxsq8yWku6g0LSQV0yXcl+Ik+Ysh1+84bwshmmX2Jc5vn6wHgCM75Jo/lUVkIDwyr/RE87U2URDotNORxZKauJJcPstryq+q+61Vpl3HrRxLo1X3k/e5KfS882B7Z+ehq/3ZOiRUveTIgGEuL44Rc11OJ2HHzrNA0CrMpoECoDeZUB1q2Tstij7kbitH9iCVN9kTD/VR11eMaRx6rlEijZvFWCt06squUVLOv4zlesS8gG9QNd9XQOd/gRzgarcqfoJhEU6Qf3muJ20cJ0+LTcBGxfMkkVn7XXHE8NUJ4RG9NACOVVYpugap1BKoVIUrgnerJ1soDZ4RSqUdq5b6Pk/w1jWI5syngWY/CGh2SI6HSJiMudDhm1pQqzb5aqB2dv60NxQX/eHwvDfsCMpmfZ1SnPbOnvROloGtGkXVqi2EOQHkSTtUyg4FOlC+G2IMbeB2Lvz+oOV7ypU2rRd4h7EhJZ2/S3TOC+DKk1TgCUXJykOxjopqAQ4TfAmTa4uhvO34vC2hpObGo/ESvB3WU9sOnrXVz4C9VUVCWet1BfCcbzHNk5Nbc7YcU1ex22ldSF59FSqqljqmNY5sa1eNPM4BEUCeU2qS5tX9I1UgseMNIVeLqrMzRKkEFrPG07g2rUWFZZjvwoCu9hVKjq6Onbm9Orf5pV4QF0kZQBdKgOQ5xFn9Gs3fbSWSSiZ+s2RBt7fKKyGVrbDSQ5yFw748+6ZZpGo0/4pRnbe+KGheSWjYUrYXCGp5c+tqbWbaVEstg6QEkubctWUgsp1qy3O3XaqHvD3nbK5dINIb75NZVyIrSdTEbuFwJKwXdyxnW4M4NnhGsok5PwyYMwiJ/9K+SPOoQg11TvqnP6GS2dE5c6lBv3dy2j+77IseEOSyf9h/0pabBpYuuZZmU1K3e2cRFbjieFQ70jhZLcMPgRJBl9J078uhKKXcpvR1c6OQVB8ojs9Q7Fq1FThbC2FhKlTBrdADkpdTlc3f0Z6llbLaLUVskq/MN038FstZ3iIpptpy1q/Jzdyeoy+H1GpKnsu78nZ8my3hekFGpqYge+du3Oi7Vd3FNqpqaeQXy5V0hoKqxATukvIjVKeWnjIZH6+T9WjQKzjxf3H7QnbTdT9Q+1mYWn3e8F8/rKtmc4La3OpnIuC2UClu0YZsZTAhawgoyjva67zYyttw4R9VlW5LmF15ZH1hCVPmQyw2ETq7HPQ/7gmXHK08+RG8SVJSd03ZSFc8VZ/5jYrcsSJP1/JV9W+nesalVNoaNGXVVKPpVEc/bFQG79RZKPxMVWIC2eiKHrFcW1mqEJGI4cTtLFxr2sbywMBbpVXFe8mxL/082FE5huQuAVsEDIxQNg92fItkx8/KnUSxSQF/peI6kna5ljQPywBZIfbi3gQgSCHWj+C65rTm/Zt/9zVjXzAmC6+lOgwttuGFrzatZNL0gE1Fuo2+Q1rB7Wt5x0qnbarop3SSCF0pLUyLoF0KyZE7rAFXLMxtceD9m89XTv/9mz9hphlRU9tzlfk0yqUCPoH1IRZiT5U4Ba9xYizqFmfiDT/+cXWQC925HL1Wy6if6Gs68ePj3tn893BdxNyhOOqLyydHbYUMt0s5ro5lcSnX1wkCDsdKv6AdJD6ClcjMrOL7tfNYXJyI8U2ndEikxlAo6rld29idhaPCvC0UIPaXeWnT2Zj2kj28VJweKE17yxM1oRxWthRPK8+lkE9nXyyiul2VHLSAoIVrU+0nxr6p457XDveATYSo/BMtkfTQPoEvSd760E8L0dbt+yE0VDVQ2747Jd+8ej5tz/Wovg1sVez4tyNEnNis88bHMuGaeswZY2AWOjGFLQNRqV27DRi7YRJCooWyte7Zow06fKFzbqaiVEFgZ1mm3F0e32/8tAwbEpH6BlctGkcmMRGrptbJ4oa79+ZPH965c12mETmCGE6Visabr4UmwJ3dY09HJ2WWik1+bC/WN+RIeU5p3f7ru9GL53LL2Zq4K74rNunZLrQh9vf3ndLFI2EbmrIYGTr2KXbdFQ0zmdCVe7MDr0vugbdJ8eCmu4qxDxZG3+AeuOHGwd6pjkSuX0Gone/Ptg/24D3pUmPeXd+6klm+IahQsjXWMajy/gZltBsH79/+/fu3v3v/9h/fv/3t+7f/8P7t7/kDvv5ub5s6RLcTmSQHVkZazxlu8KW9bUjXLmK1m4sh3nzuHg4XZwBp9/S2V8I9aIib8ZGcph7ahsglpVVYiVjLjXYp+N5WYaa4H45P11UmGrNaORs3VD42mE5DH+H0UaWUaf3Wpe156nVl27Ask1q0b56yZtBoKnlRR43qxC10xc23XP0Bc2icILcKefAR2ZCVEsElHbl51IoaNEl7q6GERllj0ToWxWcrXbAmujJzbWzPSzO4Kq+usASAZRjt6xUe9+Pd7+2I95//E/6wv+H7g7tBIOvOXp57D+/M7txB+k6n5GOQCkQhEXBhxZl5AIVJh3qUllMPFvbQ9y9zlaioUDFV74uh+/Kp2A8vHmzex4hV8wIWYNvSp0bDj2oNIwgwUNf2Nj5spmWS1O+XWYYQjvt87DyI8WnVhDagoDo0OZXFuAvo2XRPdX3E7CLHGBVjyEPCcPfhFYrNzXti/8AzoGux6UTquk7uiYULXbi4SZJLM8WQ7fc+UfSqxEPG47rqnKifNhRgTE7Cb2rkBC+sLHUdu+sPgy5Jf2JW9YCA81xmMXXBT4d2NzJBXMKV9XqxTb8rdu7VRLuS0bNb9SxfbO74PrZsH0tRJlfW8HS8v/GcrE5Op1uECBvLzmybOjhPKKlNVHz10kOvLhL4yJ1VcGBRALwnE9w+fA3PrAAR4CiR0Y0Vgcbd3spKDA9o7f/ioj84nv/x7PC4VxWlP/wsr+XGwf0dsU2V7N5Z74Tz26fnh/M/ip/OfyOeDHs+LtWRZYXInkBvPc/ktDY/27z+HVemS497pr5x8PNPepfD3sUFbOAYRP3k+GM3sUH/pHd4fA5BCeWbHY4f8HLWV2UI2ukKmoZPZksmSYj7alK9J9MVe2pyUCvl84kF4jylpjMZsaNUlLnY8uHeNh7Y2x4/aMxxe2GSLVPUVDTbOKA4RbuD7uxa1FbgtufQ6JRzfZeBS5zVGTLHXTkJqpc5518XiveoqzdF7GGHGqevaKLPcEqqzE6WzqSEYwqUdE2u5l9MLE+OVeZJO40ZdrYlKai2Ok4xH7YdemELhhapJbtZajodQ6AtGn9jwQRWt2a/XeVLib5RWzHYBvzoqH96fja89C/8kPkNepfHT50vHQyPT5+c9I5WuMVKKZDz6WhR3lX0AcZQ5uCQTt4DCrR+vNbOX6bIxaMtnScyjTccNwXZ/A/7R7x/+5+r5V0hBRCxEmGZIACNiWv+z4fkuoKdxjBStDys+F4gPN6oF2lOr0qVqwR2gec03j/wHPOHRKluPUEKlpkxkw3xTL3cf+2jkY5nGPYaF2wwnS129oHutmL5cuPgk/Of9lvFWPWkAyIOM8vPIGFZipR5AmvavB9i+D2Evekmp0Z0INKH7j2bcDGJ3WcaN1ucLCCW20N198RsWeBWdX4jHQP0pmXhbflUpTSFibcbei/z263fGAk0hTAdATuzje0FL9y+TcjJ9WQrNQUc073uGOv5u8SMTMBOPhRSO/vQkjt0xRlScKpCTNzk6Igdl8Zj2V0IVItguGJySKUITWVyG4gjrpzj76m1oP7w8PzkEzqnUwXzi0H/8HjYE497f9cf3Ba0LFWEbgVoJC6OECKmdSK0vzHUdnvOVpKdVqhqnFZV5yWbfs3sud1kXy+ZoKV/nEvu23SMPj9caucY3t5VWRRoy3ZuU0N4dPFyignYWxvLBQY/0y0uTNgyA4nEGY9nzKHK4C9w1nP33gxZyiEc8tn+a8tMLYt2VHlm9TXlI8oxRFrqd4Z0uZYp/9AXF3zaJq9moTjQhsVB+LSc+GzN1krDc9t25geLWpvdm631mvYQZbKXzGWBIssAesswR32ol+oqM88ht3/e08BZuDLNjPjOd1aQWdzcQhqwcQALfzIYnoveUy7xHp37VLcdUsYfVUN64oqmuLzYclo1rFV1Z0sMdBWRl8+UfE6BYa++O+zrAPer5faj2CLt7AMU49asY2K2JOcv+W25h5piXWnzKtCP1y7IeIGopPl6RfI28xiY5u1qd94ZPMandTOqMUuMAhfhvFjs7YudRcetQ4+PJHy4hU4cbbTP5qoAJu6F3xjwbvYjDjbOL9ZJ6bLaZSEP9sVKTazCHCtbihzAyra2KwKex3rSeBFTuIMxOi3r5xBme/WfR2gG1lvOdSG7/ujehxZhoHSqI10T4YOrEH6QwUv2g5WS3dbGkZlsvTKcKC/OxBePZi2gocFLX9LDG83ZHdhj4+rFFDblTpHUjqjvVb9b0apcR2H51Un+vQYy0IvB+cPqhSc4peRzW1jt3NQ3YA3yU/7pA7vQBb/5tZiN+Z2nXNUyM3QLylHm0r/clCgEZmYq4dxwa4mzRdO3StdUZPKXWNjJ+nQtNPXZr0UVOmx3PBTHpxfng0vajvNwBwTmDR46NjD/qvY6JmWwdEbUXM3/q8tIDWie/8EfIal+vMD+sgVtWpu8flLNvt45VvR+ykQlY5P5w48xH8JY/vWBqpZ8+1mSuecbLtVpy1Ns6dflPE/dUVg7YC0VIl3Q5lTRrBXYF1v5cE5L0aDbiBlNLFiU+Doxz7ckmfNGIxbxk+4nVNokrlUjTDaSKVL+BbGr34DoVDv24QR8ouP2d1+CNf+/zYJ/zeMDWidTqExgYRb8Lo84kmlKm17h/dm42kdckLPVjT5MDbIyp8yotmG9zALDT6lUWciuSF3GEbbl+G0LPlafKZnwq6EEB/xqK2NRHWYYkBbVD39zbyrF9O5LrCmuNt9mWoUt/hwL+xeigzsGRS8Nzd/RW0PCHczzXknA5rBOVolCdUjZ4R+/yCemiUwXbOLOko5x2xZqw27D/wF3FbA6p0gAAA==', 'ConexiaWhatsAppShowcase.css': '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'}
+          checks = {'ConexiaWhatsAppShowcase.jsx': '96e85c6d16f3ba6c82739dc4edb5dc4f3a2bd157d2ec3dd8667ac87e7ccb6a32', 'ConexiaWhatsAppShowcase.css': '81f649c1e24d87dd1b0440f1e5dc1e7ad1eae1c50bf671871ea3561c748716d8'}
+          for name,packed in bundled.items():
+              data = gzip.decompress(base64.b64decode(packed))
+              if hashlib.sha256(data).hexdigest() != checks[name]:
+                  raise SystemExit('Falha de integridade: '+name)
+              if name.endswith('.jsx'):
+                  assert 'Google Calendar' in data.decode() and 'image: true' in data.decode()
+                  assert data.decode().count("id: '") >= 9
+              (root / name).write_bytes(data)
+          landing.write_text(source, encoding='utf-8')
+          assert 'onSignup' in source and 'onLogin' in source
+          assert source.count('cx-module-section') >= 1 and "id=\"quem-somos\"" in source
+          assert 'inteligencia-relacional.html' in source and 'networking-profissional.html' in source
+          print('Somente vitrine publica atualizada. Webhooks Meta, banco e login preservados.')
+          PYTHON
+          git diff --check
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalar dependencias existentes
+        run: npm ci
+
+      - name: Compilar o aplicativo completo
+        run: npm run build
+
+      - name: Publicar somente apos build aprovado
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/components/ConexiaMarketing.jsx src/components/ConexiaWhatsAppShowcase.jsx src/components/ConexiaWhatsAppShowcase.css
+          if git diff --cached --quiet; then
+            echo "Sem alteracoes novas"
+            exit 0
+          fi
+          git commit -m "feat: demos realistas WhatsApp print audio Google Calendar"
+          git push origin HEAD:main
