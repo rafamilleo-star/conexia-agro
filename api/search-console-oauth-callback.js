@@ -3,7 +3,9 @@ import {
   consumeState,
   saveRefreshToken,
   response,
-  REDIRECT_URI
+  REDIRECT_URI,
+  db,
+  decrypt
 } from "./_lib/gsc-secure.js";
 
 export default async function handler(req, res) {
@@ -18,9 +20,7 @@ export default async function handler(req, res) {
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
 
   try {
-    const error = req.query?.error;
-
-    if (error) {
+    if (req.query?.error) {
       return response(res, 400, {
         error: "GOOGLE_AUTHORIZATION_CANCELLED"
       });
@@ -41,24 +41,38 @@ export default async function handler(req, res) {
       });
     }
 
-    // Verifica assinatura e validade do state
+    // Verifica assinatura e prazo do state
     verifyState(state);
 
-    // Consome a autorização de uso único
-    // Impede reutilizar a mesma solicitação
+    // Consome o state para impedir reutilização
     await consumeState(state);
 
-    const clientId = process.env.GSC_CLIENT_ID;
-    const clientSecret =
-      process.env.GSC_CLIENT_SECRET;
+    // Busca credenciais na tabela protegida
+    const rows = await db(
+      "gsc_secure_connection" +
+      "?singleton_id=eq.1" +
+      "&select=oauth_client_id," +
+      "oauth_client_secret_ciphertext"
+    );
 
-    if (!clientId || !clientSecret) {
+    const config = rows?.[0];
+
+    if (
+      !config?.oauth_client_id ||
+      !config?.oauth_client_secret_ciphertext
+    ) {
       return response(res, 503, {
         error: "GSC_NOT_CONFIGURED"
       });
     }
 
-    // Troca o código temporário pelo token
+    // Descriptografa somente no servidor
+    const clientId = config.oauth_client_id;
+    const clientSecret = decrypt(
+      config.oauth_client_secret_ciphertext
+    );
+
+    // Troca código temporário por tokens Google
     const form = new URLSearchParams({
       code,
       client_id: clientId,
@@ -93,8 +107,6 @@ export default async function handler(req, res) {
 
     const tokenData = await tokenResponse.json();
 
-    // Exigimos refresh token para permitir
-    // atualização automática dos indicadores
     if (
       typeof tokenData.refresh_token !== "string" ||
       !tokenData.refresh_token
@@ -104,8 +116,7 @@ export default async function handler(req, res) {
       });
     }
 
-    // Armazena o refresh token criptografado
-    // Nunca retorna o token ao navegador
+    // Salva token criptografado no Supabase
     const saved = await saveRefreshToken(
       tokenData.refresh_token
     );
@@ -120,7 +131,7 @@ export default async function handler(req, res) {
     return response(res, 200, {
       ok: true,
       message:
-        "Google Search Console autorizado com sucesso.",
+        "Google Search Console conectado com sucesso.",
       tokenStored: true,
       encrypted: true
     });
