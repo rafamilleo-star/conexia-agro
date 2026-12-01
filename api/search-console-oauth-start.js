@@ -1,5 +1,6 @@
 import {
   adminId,
+  db,
   makeState,
   storePendingState,
   response,
@@ -15,7 +16,6 @@ export default async function handler(req, res) {
   }
 
   try {
-    // Confirma a sessão do administrador
     const userId = await adminId(req);
 
     if (!userId) {
@@ -24,30 +24,33 @@ export default async function handler(req, res) {
       });
     }
 
-    // Confere a configuração Google
-    const clientId = process.env.GSC_CLIENT_ID;
+    // Obtém configuração do Google no Supabase
+    const rows = await db(
+      "gsc_secure_connection" +
+      "?singleton_id=eq.1" +
+      "&select=oauth_client_id," +
+      "oauth_client_secret_ciphertext"
+    );
+
+    const config = rows?.[0];
 
     if (
-      !clientId ||
-      !process.env.GSC_CLIENT_SECRET ||
-      !process.env.GSC_STATE_SECRET ||
-      !process.env.GSC_ENCRYPTION_KEY
+      !config?.oauth_client_id ||
+      !config?.oauth_client_secret_ciphertext
     ) {
       return response(res, 503, {
         error: "GSC_NOT_CONFIGURED"
       });
     }
 
-    // Cria uma autorização temporária
+    // Cria uma autorização de uso único
     const state = makeState(userId);
 
-    // Registra a solicitação no Supabase
-    // Apenas uma solicitação ativa por vez
+    // Registra o state por até cinco minutos
     await storePendingState(state);
 
-    // Prepara o endereço de autorização
     const params = new URLSearchParams({
-      client_id: clientId,
+      client_id: config.oauth_client_id,
       redirect_uri: REDIRECT_URI,
       response_type: "code",
       scope: SCOPE,
@@ -60,7 +63,6 @@ export default async function handler(req, res) {
       "https://accounts.google.com/o/oauth2/v2/auth?" +
       params.toString();
 
-    // Retorna o endereço apenas ao administrador
     return response(res, 200, {
       ok: true,
       authUrl,
