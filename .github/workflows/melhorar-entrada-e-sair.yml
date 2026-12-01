@@ -12,237 +12,86 @@ permissions:
 jobs:
   aplicar:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Baixar repositorio
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          persist-credentials: true
 
-      - name: Criar backup antes das mudancas
+      - name: Backup da versao anterior
         shell: bash
         run: |
           set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          BACKUP="backup/conexia-entrada-sair-${GITHUB_SHA:0:12}"
-          git push origin "HEAD:refs/heads/$BACKUP"
-          echo "Backup criado: $BACKUP"
+          git push origin "HEAD:refs/heads/backup/entrada-sair-${GITHUB_SHA:0:12}"
 
-      - name: Aplicar melhorias de interface
+      - name: Atualizar primeira entrada e adicionar Sair
         shell: bash
         run: |
           set -euo pipefail
-          cat > /tmp/conexia-entrada.py <<'PY'
+          python3 - <<'PYCODE'
           from pathlib import Path
 
           app_path = Path("src/App.jsx")
           hub_path = Path("src/components/ConexiaV2Hub.jsx")
+          a = app_path.read_text(encoding="utf-8")
+          h = hub_path.read_text(encoding="utf-8")
 
-          app = app_path.read_text(encoding="utf-8")
-          hub = hub_path.read_text(encoding="utf-8")
-
-          def replace_once(text, old, new, label):
+          def replace_one(text, old, new):
               if text.count(old) != 1:
-                  raise RuntimeError(
-                      "Alteracao cancelada: " + label +
-                      ". Estrutura original diferente."
-                  )
+                  raise SystemExit("Estrutura inesperada: " + old[:65])
               return text.replace(old, new, 1)
 
-          # 1. CONECTAR O LOGOUT JA EXISTENTE
-          app = replace_once(
-              app,
+          a = replace_one(a,
               "        onFirstPerson={() => setView('startNetwork')}",
-              """        onLogout={onReset}
-        onFirstPerson={() => setView('startNetwork')}""",
-              "ligacao do logout"
-          )
+              "        onLogout={onReset}\n        onFirstPerson={() => setView('startNetwork')}")
 
-          # 2. ADICIONAR A PROPRIEDADE AO CABECALHO
-          hub = replace_once(
-              hub,
+          h = replace_one(h,
               "  onFirstPerson, onPerson, onPrepare, onRegister,",
-              "  onFirstPerson, onPerson, onPrepare, onRegister, onLogout,",
-              "propriedade de logout"
-          )
+              "  onFirstPerson, onPerson, onPrepare, onRegister, onLogout,")
 
-          # 3. BOTAO SAIR VISIVEL NA HOME NOVA
-          original_home = """<span style={{ fontSize: 11, color: C.gold, border: GOLD_BORDER, borderRadius: 20, padding: '7px 9px' }}>HOME</span>"""
+          h = replace_one(h,
+              "<span style={{ fontSize: 11, color: C.gold, border: GOLD_BORDER, borderRadius: 20, padding: '7px 9px' }}>HOME</span>",
+              """<button type="button" onClick={() => { if (window.confirm('Deseja sair do CONÉXIA?')) onLogout?.(); }} aria-label="Sair da conta" style={{ background: C.card, border: BORDER, borderRadius: 10, padding: '11px 15px', minHeight: 44, color: C.txt, fontFamily: FONT, fontWeight: 700, cursor: 'pointer' }}>Sair</button>""")
 
-          updated_home = """<div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-          <button
-            type="button"
-            aria-label="Sair da conta"
-            onClick={() => {
-              if (window.confirm('Deseja sair do CONÉXIA?')) {
-                onLogout?.();
-              }
-            }}
-            style={{
-              border: BORDER,
-              background: C.card,
-              color: C.txt,
-              borderRadius: 10,
-              padding: '10px 13px',
-              minHeight: 44,
-              fontFamily: FONT,
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer'
-            }}
-          >
-            Sair
-          </button>
-        </div>"""
+          old = """          <div style={{ fontFamily:"'DM Sans'", fontSize:13, color:C.txL, letterSpacing:".12em", textTransform:"uppercase", marginBottom:60 }}>{BRAND.platformTag}</div>"""
 
-          hub = replace_once(
-              hub,
-              original_home,
-              updated_home,
-              "botao sair"
-          )
-
-          # 4. PRIMEIRA TELA EXPLICA O PRODUTO
-          original_hero = """          <div style={{ fontFamily:"'DM Sans'", fontSize:13, color:C.txL, letterSpacing:".12em", textTransform:"uppercase", marginBottom:60 }}>{BRAND.platformTag}</div>"""
-
-          updated_hero = """          <div style={{ fontFamily:"'DM Sans'", fontSize:13, color:C.txL, letterSpacing:".12em", textTransform:"uppercase", marginBottom:18 }}>{BRAND.platformTag}</div>
-
-          <h1 style={{
-            fontFamily: "'Cormorant Garamond',serif",
-            fontSize: "clamp(30px,5vw,48px)",
-            lineHeight: 1.12,
-            color: C.txt,
-            maxWidth: 650,
-            margin: "0 auto 15px",
-            padding: "0 5px"
-          }}>
-            Relacionamentos importantes não podem depender da memória.
-          </h1>
-
-          <p style={{
-            fontFamily: "'DM Sans'",
-            fontSize: 15,
-            lineHeight: 1.6,
-            color: C.txM,
-            maxWidth: 510,
-            margin: "0 auto 22px"
-          }}>
-            O CONÉXIA ajuda você a organizar sua rede,
-            lembrar de quem importa e descobrir o próximo
-            movimento para fortalecer suas conexões.
-          </p>
-
-          <div style={{
-            display: "flex",
-            flexWrap: "wrap",
-            justifyContent: "center",
-            gap: 9,
-            maxWidth: 600,
-            margin: "0 auto 24px"
-          }}>
-            {[
-              "Organize seus contatos",
-              "Receba recomendações",
-              "Prepare conversas"
-            ].map(text => (
-              <span key={text} style={{
-                border: "1px solid rgba(203,165,78,0.30)",
-                borderRadius: 30,
-                padding: "9px 13px",
-                color: C.gold,
-                fontFamily: "'DM Sans'",
-                fontSize: 12,
-                background: C.card
-              }}>
-                {text}
-              </span>
-            ))}
+          new = """          <div style={{ fontFamily:"'DM Sans'", fontSize:13, color:C.txL, letterSpacing:".12em", textTransform:"uppercase", marginBottom:16 }}>{BRAND.platformTag}</div>
+          <h1 style={{ fontFamily:"'Cormorant Garamond',serif", fontSize:"clamp(30px,5vw,46px)", lineHeight:1.14, color:C.txt, maxWidth:600, margin:"0 auto 14px" }}>Relacionamentos importantes não podem depender da memória.</h1>
+          <p style={{ fontFamily:"'DM Sans'", fontSize:15, lineHeight:1.55, color:C.txM, maxWidth:470, margin:"0 auto 18px" }}>Organize sua rede, receba recomendações inteligentes e saiba qual é o próximo movimento para fortalecer cada conexão.</p>
+          <div style={{ display:"flex", flexWrap:"wrap", justifyContent:"center", gap:8, margin:"0 auto 20px", maxWidth:580 }}>
+            {["Organize seus contatos", "Receba recomendações", "Prepare conversas"].map(t => <span key={t} style={{ border:"1px solid rgba(203,165,78,0.3)", borderRadius:30, padding:"8px 12px", color:C.gold, background:C.card, fontSize:12, fontFamily:"'DM Sans'" }}>{t}</span>)}
           </div>
-
-          <div data-noadvance style={{
-            display: "flex",
-            flexWrap: "wrap",
-            justifyContent: "center",
-            gap: 10,
-            marginBottom: 23
-          }}>
-            <button
-              type="button"
-              onClick={onSignup}
-              style={{
-                border: "none",
-                borderRadius: 11,
-                padding: "14px 24px",
-                minHeight: 48,
-                background: C.gold,
-                color: C.bg,
-                fontFamily: "'DM Sans'",
-                fontSize: 14,
-                fontWeight: 700,
-                cursor: "pointer"
-              }}
-            >
-              Começar gratuitamente
-            </button>
-
-            <button
-              type="button"
-              onClick={onLogin}
-              style={{
-                border: "1px solid rgba(203,165,78,0.30)",
-                borderRadius: 11,
-                padding: "14px 22px",
-                minHeight: 48,
-                background: C.card,
-                color: C.txt,
-                fontFamily: "'DM Sans'",
-                fontSize: 14,
-                fontWeight: 700,
-                cursor: "pointer"
-              }}
-            >
-              Já tenho conta
-            </button>
+          <div data-noadvance style={{ display:"flex", justifyContent:"center", flexWrap:"wrap", gap:10, marginBottom:18 }}>
+            <button type="button" onClick={onSignup} style={{ background:C.gold, color:C.bg, border:0, borderRadius:10, padding:"13px 19px", minHeight:46, fontWeight:700, cursor:"pointer" }}>Começar gratuitamente</button>
+            <button type="button" onClick={onLogin} style={{ background:C.card, color:C.txt, border:"1px solid rgba(203,165,78,0.35)", borderRadius:10, padding:"13px 19px", minHeight:46, fontWeight:700, cursor:"pointer" }}>Já tenho conta</button>
           </div>"""
 
-          app = replace_once(
-              app,
-              original_hero,
-              updated_hero,
-              "primeira tela"
-          )
-
-          app_path.write_text(app, encoding="utf-8")
-          hub_path.write_text(hub, encoding="utf-8")
-
-          print("As duas melhorias foram aplicadas.")
-          PY
-
-          python3 /tmp/conexia-entrada.py
+          a = replace_one(a, old, new)
+          app_path.write_text(a, encoding="utf-8")
+          hub_path.write_text(h, encoding="utf-8")
+          print("2 arquivos atualizados")
+          PYCODE
           git diff --check
 
-      - name: Preparar Node
+      - name: Validar build
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: '22'
           cache: npm
 
       - name: Instalar dependencias
         run: npm ci
 
-      - name: Validar compilacao
+      - name: Compilar sem publicar se houver erro
         run: npm run build
 
-      - name: Publicar somente se tudo funcionar
+      - name: Publicar somente apos validacao
         shell: bash
         run: |
           set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add src/App.jsx src/components/ConexiaV2Hub.jsx
-          git diff --cached --quiet && {
-            echo "Nenhuma alteracao necessaria."
-            exit 0
-          }
-          git commit -m "feat: explicar primeira entrada e mostrar logout na home"
+          git diff --cached --quiet && exit 0
+          git commit -m "feat: primeira entrada clara e botao sair na home"
           git push origin HEAD:main
