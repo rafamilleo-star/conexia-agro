@@ -1,0 +1,132 @@
+name: CONEXIA - SEO e visibilidade nas buscas
+on:
+  push:
+    paths:
+      - '.github/workflows/conexia-seo-visibilidade.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar codigo existente
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+      - name: Backup antes de alterar
+        run: |
+          mkdir -p /tmp/conexia-seo-backup
+          cp index.html /tmp/conexia-seo-backup/index.html
+          cp public/sitemap.xml /tmp/conexia-seo-backup/sitemap.xml
+          cp public/robots.txt /tmp/conexia-seo-backup/robots.txt
+          cp public/inteligencia-relacional.html /tmp/conexia-seo-backup/inteligencia-relacional.html
+          cp public/networking-profissional.html /tmp/conexia-seo-backup/networking-profissional.html
+          cp src/components/ConexiaMarketing.jsx /tmp/conexia-seo-backup/ConexiaMarketing.jsx
+      - name: Guardar backup da vitrine e do SEO
+        uses: actions/upload-artifact@v4
+        with:
+          name: conexia-seo-backup
+          path: /tmp/conexia-seo-backup
+          retention-days: 30
+      - name: Criar pagina original e melhorar descoberta
+        shell: bash
+        run: |
+          cat > /tmp/conexia-aplicar-seo.py <<'PYTHON'
+          from pathlib import Path
+          import base64,gzip,json,re,xml.etree.ElementTree as ET
+          from html.parser import HTMLParser
+
+          root=Path('.')
+          public=root/'public'
+          public.mkdir(exist_ok=True)
+          html=gzip.decompress(base64.b64decode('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')).decode('utf8')
+          page=public/'assistente-networking-whatsapp.html'
+          page.write_text(html,encoding='utf8')
+
+          # Sitemap: preserve existing entries, add exactly one new valid URL.
+          sitemap=public/'sitemap.xml'
+          assert sitemap.exists(), 'O sitemap anterior nao foi encontrado; abortando para nao sobrescrever.'
+          s=sitemap.read_text(encoding='utf8')
+          newurl='https://www.iagrosolucoes.com/assistente-networking-whatsapp.html'
+          if newurl not in s:
+              assert '</urlset>' in s, 'Sitemap invalido. Nenhuma alteracao sera aplicada.'
+              s=s.replace('</urlset>',f'  <url>\n    <loc>{newurl}</loc>\n  </url>\n</urlset>')
+              sitemap.write_text(s,encoding='utf8')
+          ET.fromstring(sitemap.read_text(encoding='utf8'))
+
+          # Marketing: one new organic content card, without modifying auth, onboarding or Meta.
+          marketing=root/'src/components/ConexiaMarketing.jsx'
+          assert marketing.exists(), 'Vitrine nao encontrada; abortando.'
+          content=marketing.read_text(encoding='utf8')
+          needle='<a href="/networking-profissional.html"><Network size={27}/>'
+          assert needle in content, 'O formato da vitrine mudou; revisar antes de atualizar.'
+          newcard='<a href="/assistente-networking-whatsapp.html"><MessageCircle size={27}/><h3>IA e networking pelo WhatsApp</h3><p>Como usar texto, áudios, prints e histórico para cuidar das suas conexões.</p><span>Veja os exemplos <ArrowUpRight size={15}/></span></a>'
+          if newcard not in content:
+              content=content.replace(needle,newcard+needle,1)
+              marketing.write_text(content,encoding='utf8')
+
+          # Existing guide cross-links, preserving all existing article content.
+          for file in ['inteligencia-relacional.html','networking-profissional.html']:
+              p=public/file
+              assert p.exists(),f'Arquivo original ausente: {file}'
+              content=p.read_text(encoding='utf8')
+              anchor='<p><a href="/assistente-networking-whatsapp.html">Conheça exemplos de networking com IA e WhatsApp no CONÉXIA</a>.</p>'
+              if '/assistente-networking-whatsapp.html' not in content:
+                  assert '</main>' in content, f'Marcacao inesperada: {file}'
+                  content=content.replace('</main>',anchor+'\n</main>',1)
+                  p.write_text(content,encoding='utf8')
+
+          # Offline audit: honest validations, no misleading claim of ranking/indexation.
+          class Inspect(HTMLParser):
+              def __init__(self):
+                  super().__init__();self.h1=0;self.title=False;self.desc=False;self.canonical=False;self.ld=[];self.scripts=0
+              def handle_starttag(self,t,a):
+                  d=dict(a)
+                  if t=='h1': self.h1+=1
+                  if t=='title': self.title=True
+                  if t=='meta' and d.get('name')=='description':self.desc=True
+                  if t=='link' and d.get('rel')=='canonical':self.canonical=True
+                  if t=='script' and d.get('type')=='application/ld+json':self.scripts+=1
+          results=[]
+          for path in ['index.html','public/inteligencia-relacional.html','public/networking-profissional.html','public/assistente-networking-whatsapp.html']:
+              text=(root/path).read_text(encoding='utf8');p=Inspect();p.feed(text)
+              result={'file':path,'h1_server_html':p.h1,'meta_description':p.desc,'canonical':p.canonical,'jsonld_script_count':p.scripts}
+              results.append(result)
+              if path!='index.html':assert p.h1==1 and p.desc and p.canonical,f'Metadados ruins: {path}'
+          assert (public/'robots.txt').exists()
+          robots=(public/'robots.txt').read_text(encoding='utf8')
+          assert 'OAI-SearchBot' in robots and 'Googlebot' in robots
+          urls=[n.text for n in ET.fromstring(sitemap.read_text(encoding='utf8')).iter() if n.tag.endswith('loc')]
+          assert len(urls)==len(set(urls)) and newurl in urls
+          report={'type':'repository_source_audit_not_live_google','pages':results,'sitemap_urls':urls,'robots_allows_named_bots':True,'warnings':['A home React nao possui texto principal no HTML antes da execucao JS; Google pode renderizar JavaScript, mas outros buscadores podem ter limites.','Indexacao, CTR e posicao no Google exigem Search Console com acesso autenticado.','PageSpeed e Google Rich Results devem ser testados externamente; nao ha nota inventada.','Permissao do robô nao garante mencao no ChatGPT ou em AI Overviews.']}
+          Path('seo-auditoria.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
+          print(json.dumps(report,ensure_ascii=False,indent=2))
+          PYTHON
+          python /tmp/conexia-aplicar-seo.py
+      - name: Disponibilizar auditoria estruturada
+        uses: actions/upload-artifact@v4
+        with:
+          name: conexia-seo-auditoria
+          path: seo-auditoria.json
+          retention-days: 30
+      - name: Instalar dependencias e validar compilacao
+        run: |
+          npm ci
+          npm run build
+      - name: Publicar apenas apos build verde
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/assistente-networking-whatsapp.html public/sitemap.xml public/inteligencia-relacional.html public/networking-profissional.html src/components/ConexiaMarketing.jsx
+          if git diff --cached --quiet; then
+            echo "Nenhuma alteracao nova."
+            exit 0
+          fi
+          git commit -m "feat(seo): guia WhatsApp, links internos e sitemap"
+          git push origin HEAD:main
