@@ -1,4 +1,4 @@
-name: CONEXIA - Finalizar Search Console
+name: CONEXIA - Search Console Final
 
 on:
   push:
@@ -18,155 +18,204 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Criar backup do estado atual
+      - name: Backup
         shell: bash
         run: |
           set -euo pipefail
-          git push origin "HEAD:refs/heads/backup/gsc-final-${GITHUB_SHA:0:12}"
+          git push origin "HEAD:refs/heads/backup/gsc-${GITHUB_SHA:0:12}"
 
-      - name: Ajustar API e painel com verificacoes
+      - name: Integrar Search Console
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PYCODE'
           from pathlib import Path
-          api_path = Path('api/search-console-metrics.js')
-          panel_path = Path('public/search-console-admin.html')
-          app_path = Path('src/App.jsx')
-          hub_path = Path('src/components/ConexiaV2Hub.jsx')
-          api = api_path.read_text(encoding='utf-8')
-          panel = panel_path.read_text(encoding='utf-8')
-          app = app_path.read_text(encoding='utf-8')
-          hub = hub_path.read_text(encoding='utf-8')
 
-          def one(source, before, after, name):
-              if source.count(before) != 1:
-                  raise SystemExit('Cancelado com seguranca; trecho diferente: ' + name)
-              return source.replace(before, after, 1)
+          api_path = Path("api/search-console-metrics.js")
+          panel_path = Path("public/search-console-admin.html")
+          app_path = Path("src/App.jsx")
+          hub_path = Path("src/components/ConexiaV2Hub.jsx")
 
-          # Localiza as propriedades autorizadas no Google.
-          api = one(api,
-              'async function queryGoogle(token, dimensions) {',
-              '''async function listProperties(token) {
-            const result = await fetch(
+          api = api_path.read_text()
+          panel = panel_path.read_text()
+          app = app_path.read_text()
+          hub = hub_path.read_text()
+
+          def change(source, old, new, label):
+              if source.count(old) != 1:
+                  raise SystemExit("Falha segura: " + label)
+              return source.replace(old, new, 1)
+
+          # API: descobrir propriedades autorizadas.
+          helper = """
+          async function listProperties(token) {
+            const r = await fetch(
               "https://www.googleapis.com/webmasters/v3/sites",
               {
-                headers: { Authorization: "Bearer " + token },
+                headers: {
+                  Authorization: "Bearer " + token
+                },
                 signal: AbortSignal.timeout(12000)
               }
             );
-            '''    const [daily, queries, pages] =
-      await Promise.all([
-        queryGoogle(token, ["date"]),
-        queryGoogle(token, ["query"]),
-        queryGoogle(token, ["page"])
-      ]);''',
-              '''    const properties = await listProperties(token);
-            if (!properties.length) {
-              return response(res, 404, { error: "GSC_PROPERTY_NOT_FOUND" });
+            if (!r.ok) {
+              throw new Error("GSC_SITES_LIST_" + r.status);
             }
-            const attempts = await Promise.allSettled(
-              properties.map(async function (site) {
-                return {
-                  site: site,
-                  daily: await queryGoogle(token, site, ["date"])
-                };
-              })
-            );
+            const data = await r.json();
+            const allowed = [
+              "sc-domain:iagrosolucoes.com",
+              "https://www.iagrosolucoes.com/",
+              "https://iagrosolucoes.com/"
+            ];
+            return (data.siteEntry || [])
+              .filter(x => x.permissionLevel !== "siteUnverifiedUser")
+              .map(x => x.siteUrl)
+              .filter(x => allowed.includes(x));
+          }
 
-            const valid = attempts.filter(function (x) {
-              return x.status === "fulfilled";
-            }).map(function (x) { return x.value; });
+          async function queryGoogle(token, site, dimensions) {
+          """
 
-            if (!valid.length) {
-              throw new Error("GSC_NO_READABLE_PROPERTIES");
-            }
-
-            // Nao soma propriedades com trafego sobreposto.
-            valid.sort(function (a, b) {
-              const total = function (rows) {
-                return rows.reduce(function (n, x) {
-                  return n + (Number(x.impressions) || 0);
-                }, 0);
-              };
-              return total(b.daily) - total(a.daily);
-            });
-
-            const chosen = valid[0];
-            const daily = chosen.daily;
-
-            const [queries, pages] = await Promise.all([
-              queryGoogle(token, chosen.site, ["query"]),
-              queryGoogle(token, chosen.site, ["page"])
-            ]);''',
-              'selecao da propriedade')
-
-          api = one(
+          api = change(
               api,
-              '      site: SITE,',
-              '      site: chosen.site,\n      availableProperties: properties,\n      hasData: daily.length > 0,',
-              'site da resposta'
+              "async function queryGoogle(token, dimensions) {",
+              helper.strip(),
+              "localizar propriedades"
           )
 
-          api_path.write_text(api, encoding='utf-8')
+          api = change(
+              api,
+              "encodeURIComponent(SITE)",
+              "encodeURIComponent(site)",
+              "consultar propriedade"
+          )
 
-          # Relatorio integrado com carregamento automatico.
-          panel = one(panel,
+          start = api.find("    const [daily, queries, pages] =")
+          end = api.find(
+              "\n\n    return response(res, 200",
+              start
+          )
+
+          if start < 0 or end < 0:
+              raise SystemExit("Falha segura: bloco de consulta")
+
+          replacement = """
+              const properties = await listProperties(token);
+
+              if (!properties.length) {
+                return response(res, 404, {
+                  error: "GSC_PROPERTY_NOT_FOUND"
+                });
+              }
+
+              const results = await Promise.allSettled(
+                properties.map(async site => ({
+                  site,
+                  daily: await queryGoogle(token, site, ["date"])
+                }))
+              );
+
+              const valid = results
+                .filter(x => x.status === "fulfilled")
+                .map(x => x.value);
+
+              if (!valid.length) {
+                throw new Error("GSC_NO_READABLE_PROPERTIES");
+              }
+
+              const impressions = rows =>
+                rows.reduce(
+                  (n, row) => n + (Number(row.impressions) || 0),
+                  0
+                );
+
+              valid.sort(
+                (a, b) =>
+                  impressions(b.daily) - impressions(a.daily)
+              );
+
+              const chosen = valid[0];
+              const daily = chosen.daily;
+
+              const [queries, pages] = await Promise.all([
+                queryGoogle(token, chosen.site, ["query"]),
+                queryGoogle(token, chosen.site, ["page"])
+              ]);
+          """
+
+          api = api[:start] + replacement + api[end:]
+
+          api = change(
+              api,
+              "      site: SITE,",
+              "      site: chosen.site,\n"
+              "      availableProperties: properties,\n"
+              "      hasData: daily.length > 0,",
+              "retorno da propriedade"
+          )
+
+          # Painel: atualizar automaticamente.
+          panel = change(
+              panel,
               '  checkStatus();\n})();',
-              '''  const reportOnly = new URLSearchParams(location.search).get("report") === "1";
-
-            if (reportOnly) {
-              ["checkBtn", "saveBtn", "connectBtn"].forEach(function (id) {
-                const card = $(id)?.closest(".card");
-                if (card) card.style.display = "none";
-              });
-              loadMetrics();
-            } else {
-              checkStatus();
-            }
+              '''  if (
+                new URLSearchParams(location.search)
+                  .get("report") === "1"
+              ) {
+                ["checkBtn", "saveBtn", "connectBtn"]
+                  .forEach(id => {
+                    const card = $(id)?.closest(".card");
+                    if (card) card.style.display = "none";
+                  });
+                loadMetrics();
+              } else {
+                checkStatus();
+              }
           })();''',
-              'modo embutido')
+              "modo relatorio"
+          )
 
-          panel = one(panel,
-              '''      $("period").textContent =
-                "Período: " +
-                data.period.start +
-                " a " +
-                data.period.end;''',
-              '''      $("period").textContent =
-                "Propriedade: " + data.site + " | Período: " +
-                data.period.start + " a " + data.period.end;''',
-              'informacao de propriedade')
+          panel = change(
+              panel,
+              '"Período: " +',
+              '"Propriedade: " + data.site + " | Período: " +',
+              "identificacao da propriedade"
+          )
 
-          panel = one(panel,
+          panel = change(
+              panel,
               '''      message(
                 "Indicadores atualizados com sucesso."
               );''',
-              '''      message(data.hasData === false
-                ? "Google conectado, mas sem dados consolidados nesta propriedade e neste período."
-                : "Indicadores atualizados com sucesso.");''',
-              'mensagem sem dados')
+              '''      message(
+                data.hasData === false
+                  ? "Google conectado, mas sem dados consolidados."
+                  : "Indicadores atualizados com sucesso."
+              );''',
+              "diferenciar ausencia de dados"
+          )
 
-          panel_path.write_text(panel, encoding='utf-8')
+          # Integra o relatorio nas Metricas existentes.
+          marker = """        <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, margin: "0 0 20px" }}>Visão administrativa do produto — contas de teste do admin excluídas.</p>"""
 
-          # Integra o relatorio na aba Metricas existente.
-          marker = '''        <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, margin: "0 0 20px" }}>Visão administrativa do produto — contas de teste do admin excluídas.</p>'''
-
-          addition = marker + '''
+          addition = marker + """
             {user?.email?.toLowerCase() === "rafaelmilleo@yahoo.com.br" && (
-              <section aria-label="Google Search Console" style={{ margin: "18px 0 28px" }}>
-                <h3 style={{ color: C.gold, fontFamily: "'DM Sans'", marginBottom: 10 }}>
+              <section aria-label="Google Search Console"
+                style={{ margin: "20px 0 28px" }}>
+                <h3 style={{
+                  color: C.gold,
+                  marginBottom: 12
+                }}>
                   Google Search Console
                 </h3>
                 <iframe
-                  title="Inteligência de Busca - Google Search Console"
+                  title="Relatório Google Search Console"
                   src="/search-console-admin.html?report=1"
                   loading="lazy"
                   style={{
-                    display: "block",
                     width: "100%",
-                    height: 900,
-                    border: "1px solid rgba(203,165,78,0.25)",
+                    height: 950,
+                    border: "1px solid rgba(203,165,78,0.3)",
                     borderRadius: 14,
                     background: "#08151c"
                   }}
@@ -175,45 +224,63 @@ jobs:
                   href="/search-console-admin.html"
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ color: C.gold, display: "inline-block", marginTop: 9 }}
-                >
-                  Configurar Google / abrir relatório completo
+                  style={{ color: C.gold }}>
+                  Abrir configuração completa
                 </a>
               </section>
-            )}'''
+            )}
+          """
 
-          app = one(
+          app = change(
               app, marker, addition,
-              'integracao na aba Metricas'
+              "painel de metricas"
           )
 
-          app = one(app,
-              '        onLogout={onReset}\n        onFirstPerson=',
-              '        onLogout={onReset}\n        showMetrics={isMetricsAdmin}\n        onFirstPerson=',
-              'permissao do atalho')
+          app = change(
+              app,
+              "        onLogout={onReset}\n        onFirstPerson=",
+              "        onLogout={onReset}\n"
+              "        showMetrics={isMetricsAdmin}\n"
+              "        onFirstPerson=",
+              "atalho administrativo"
+          )
 
-          app = one(app,
+          app = change(
+              app,
               "if (target === 'perfil') { setView('perfil'); return; }",
-              "if (target === 'perfil') { setView('perfil'); return; }\nif (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }",
-              'navegacao para metricas')
+              "if (target === 'perfil') { setView('perfil'); return; }\n"
+              "if (target === 'metrics' && isMetricsAdmin) "
+              "{ setView('metrics'); return; }",
+              "navegacao de metricas"
+          )
 
-          app_path.write_text(app, encoding='utf-8')
+          hub = change(
+              hub,
+              "  onFirstPerson, onPerson, onPrepare, onRegister, onLogout,",
+              "  onFirstPerson, onPerson, onPrepare, onRegister, "
+              "onLogout, showMetrics = false,",
+              "permissao da home"
+          )
 
-          # Atalho da Home somente para admins de metricas.
-          hub = one(hub,
-              '  onFirstPerson, onPerson, onPrepare, onRegister, onLogout,',
-              '  onFirstPerson, onPerson, onPrepare, onRegister, onLogout, showMetrics = false,',
-              'propriedade de metricas')
-
-          hub = one(hub,
-              '{TOOLS.map(({ id, name: title, Icon }) => (',
+          hub = change(
+              hub,
+              "{TOOLS.map(({ id, name: title, Icon }) => (",
               '''{(showMetrics
-                ? [...TOOLS, { id: "metrics", name: "Métricas", Icon: Target }]
+                ? [...TOOLS, {
+                    id: "metrics",
+                    name: "Métricas",
+                    Icon: Target
+                  }]
                 : TOOLS).map(({ id, name: title, Icon }) => (''',
-              'atalho de metricas')
+              "botao de metricas"
+          )
 
-          hub_path.write_text(hub, encoding='utf-8')
-          print('4 arquivos preparados: API, relatorio, App e Home')
+          api_path.write_text(api)
+          panel_path.write_text(panel)
+          app_path.write_text(app)
+          hub_path.write_text(hub)
+
+          print("Arquivos preparados com sucesso")
           PYCODE
 
           git diff --check
@@ -228,16 +295,19 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
-      - name: Compilar toda a aplicacao
+      - name: Compilar
         run: npm run build
 
-      - name: Publicar somente se os testes passarem
+      - name: Publicar
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add api/search-console-metrics.js public/search-console-admin.html src/App.jsx src/components/ConexiaV2Hub.jsx
+          git add api/search-console-metrics.js
+          git add public/search-console-admin.html
+          git add src/App.jsx
+          git add src/components/ConexiaV2Hub.jsx
           git diff --cached --quiet && exit 0
-          git commit -m "feat: Search Console com propriedades verificadas e painel integrado"
+          git commit -m "feat: Search Console integrado ao CONEXIA"
           git push origin HEAD:main
