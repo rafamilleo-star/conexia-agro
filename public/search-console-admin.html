@@ -620,7 +620,7 @@
         ).toFixed(1).replace(".", ",");
 
       $("period").textContent =
-        "Período: " +
+        "Propriedade: " + data.site + " | Período: " +
         data.period.start +
         " a " +
         data.period.end;
@@ -636,7 +636,7 @@
       );
 
       message(
-        "Indicadores atualizados com sucesso."
+        data.hasData === false ? "Google conectado, mas sem dados consolidados." : "Indicadores atualizados com sucesso."
       );
 
     } catch (error) {
@@ -652,7 +652,19 @@
   $("connectBtn").onclick = connectGoogle;
   $("loadBtn").onclick = loadMetrics;
 
-  checkStatus();
+  if (
+      new URLSearchParams(location.search)
+        .get("report") === "1"
+    ) {
+      ["checkBtn", "saveBtn", "connectBtn"]
+        .forEach(id => {
+          const card = $(id)?.closest(".card");
+          if (card) card.style.display = "none";
+        });
+      loadMetrics();
+    } else {
+      checkStatus();
+    }
 })();
 </script>
 </body>

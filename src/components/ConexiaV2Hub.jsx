@@ -35,7 +35,7 @@ const shorten = (name) => String(name || '').trim().split(/\s+/)[0];
 export default function ConexiaV2Hub({
   firstName = '', userId, contacts = [], interactions = [], isPro = false,
   hasVoiceAccess = false, whatsappEnabled = false, onNavigate,
-  onFirstPerson, onPerson, onPrepare, onRegister, onLogout,
+  onFirstPerson, onPerson, onPrepare, onRegister, onLogout, showMetrics = false,
 }) {
   const [showCriterion, setShowCriterion] = useState(false);
   const [previewDismissed, setPreviewDismissed] = useState([]);
@@ -169,7 +169,13 @@ export default function ConexiaV2Hub({
       <section aria-label="Ferramentas do CONÉXIA" style={{ marginTop: 22 }}>
         <h2 style={{ margin: '0 0 11px', fontFamily: SERIF, fontSize: 27, color: C.txt }}>Suas ferramentas</h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 9 }}>
-          {TOOLS.map(({ id, name: title, Icon }) => (
+          {(showMetrics
+      ? [...TOOLS, {
+          id: "metrics",
+          name: "Métricas",
+          Icon: Target
+        }]
+      : TOOLS).map(({ id, name: title, Icon }) => (
             <button key={id} type="button" onClick={() => navigate(id)}
               style={{ border: BORDER, borderRadius: 13, padding: '12px 4px', minHeight: 98,
                 background: C.card, color: C.txt, minWidth: 0, cursor: 'pointer',

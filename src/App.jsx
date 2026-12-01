@@ -3989,6 +3989,37 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
       <div>
         <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, fontWeight: 700, color: C.txt, margin: "0 0 4px" }}>Métricas do CONÉXIA</h2>
         <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, margin: "0 0 20px" }}>Visão administrativa do produto — contas de teste do admin excluídas.</p>
+  {user?.email?.toLowerCase() === "rafaelmilleo@yahoo.com.br" && (
+    <section aria-label="Google Search Console"
+      style={{ margin: "20px 0 28px" }}>
+      <h3 style={{
+        color: C.gold,
+        marginBottom: 12
+      }}>
+        Google Search Console
+      </h3>
+      <iframe
+        title="Relatório Google Search Console"
+        src="/search-console-admin.html?report=1"
+        loading="lazy"
+        style={{
+          width: "100%",
+          height: 950,
+          border: "1px solid rgba(203,165,78,0.3)",
+          borderRadius: 14,
+          background: "#08151c"
+        }}
+      />
+      <a
+        href="/search-console-admin.html"
+        target="_blank"
+        rel="noopener noreferrer"
+        style={{ color: C.gold }}>
+        Abrir configuração completa
+      </a>
+    </section>
+  )}
+
 
 
         {metricsLoading && <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM }}>Carregando métricas…</p>}
@@ -4072,6 +4103,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         hasVoiceAccess={hasVoiceAccess}
         whatsappEnabled={hasWhatsappAccess && Boolean(profile?.whatsapp)}
         onLogout={onReset}
+        showMetrics={isMetricsAdmin}
         onFirstPerson={() => setView('startNetwork')}
         onPerson={(id) => { setSelId(id); setRedeSubTab('pessoas'); setView('contacts'); }}
         onPrepare={(id) => { setSelId(id); setRedeSubTab('pessoas'); setView('contacts'); }}
@@ -4099,6 +4131,7 @@ if (target === 'insights') { setView('insights'); return; }
 if (target === 'plano') { setView('plano'); return; }
 if (target === 'agenda') { setView('agenda'); return; }
 if (target === 'perfil') { setView('perfil'); return; }
+if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
         }}
       />
     );

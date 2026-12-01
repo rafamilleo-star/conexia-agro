@@ -85,10 +85,35 @@ async function getAccessToken() {
   return data.access_token;
 }
 
-async function queryGoogle(token, dimensions) {
+async function listProperties(token) {
+  const r = await fetch(
+    "https://www.googleapis.com/webmasters/v3/sites",
+    {
+      headers: {
+        Authorization: "Bearer " + token
+      },
+      signal: AbortSignal.timeout(12000)
+    }
+  );
+  if (!r.ok) {
+    throw new Error("GSC_SITES_LIST_" + r.status);
+  }
+  const data = await r.json();
+  const allowed = [
+    "sc-domain:iagrosolucoes.com",
+    "https://www.iagrosolucoes.com/",
+    "https://iagrosolucoes.com/"
+  ];
+  return (data.siteEntry || [])
+    .filter(x => x.permissionLevel !== "siteUnverifiedUser")
+    .map(x => x.siteUrl)
+    .filter(x => allowed.includes(x));
+}
+
+async function queryGoogle(token, site, dimensions) {
   const endpoint =
     "https://www.googleapis.com/webmasters/v3/sites/" +
-    encodeURIComponent(SITE) +
+    encodeURIComponent(site) +
     "/searchAnalytics/query";
 
   const result = await fetch(endpoint, {
@@ -174,16 +199,55 @@ export default async function handler(req, res) {
 
     const token = await getAccessToken();
 
-    const [daily, queries, pages] =
-      await Promise.all([
-        queryGoogle(token, ["date"]),
-        queryGoogle(token, ["query"]),
-        queryGoogle(token, ["page"])
-      ]);
+
+    const properties = await listProperties(token);
+
+    if (!properties.length) {
+      return response(res, 404, {
+        error: "GSC_PROPERTY_NOT_FOUND"
+      });
+    }
+
+    const results = await Promise.allSettled(
+      properties.map(async site => ({
+        site,
+        daily: await queryGoogle(token, site, ["date"])
+      }))
+    );
+
+    const valid = results
+      .filter(x => x.status === "fulfilled")
+      .map(x => x.value);
+
+    if (!valid.length) {
+      throw new Error("GSC_NO_READABLE_PROPERTIES");
+    }
+
+    const impressions = rows =>
+      rows.reduce(
+        (n, row) => n + (Number(row.impressions) || 0),
+        0
+      );
+
+    valid.sort(
+      (a, b) =>
+        impressions(b.daily) - impressions(a.daily)
+    );
+
+    const chosen = valid[0];
+    const daily = chosen.daily;
+
+    const [queries, pages] = await Promise.all([
+      queryGoogle(token, chosen.site, ["query"]),
+      queryGoogle(token, chosen.site, ["page"])
+    ]);
+
 
     return response(res, 200, {
       ok: true,
-      site: SITE,
+      site: chosen.site,
+      availableProperties: properties,
+      hasData: daily.length > 0,
       period: {
         start: dateUTC(-30),
         end: dateUTC(-3)
