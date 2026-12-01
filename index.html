@@ -2,59 +2,242 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0" />
+
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#06060B" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="CONÉXIA" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable"
+          content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style"
+          content="default" />
+    <meta name="apple-mobile-web-app-title"
+          content="CONÉXIA" />
+    <link rel="apple-touch-icon"
+          href="/icons/apple-touch-icon.png" />
+
     <title>CONÉXIA — Inteligência Relacional</title>
-    <meta name="description" content="CONÉXIA é uma plataforma de inteligência relacional que ajuda profissionais a fortalecer conexões, desenvolver seu networking e cultivar relacionamentos profissionais com estratégia." />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+    <meta name="description"
+          content="CONÉXIA é uma plataforma de inteligência relacional que ajuda profissionais a fortalecer conexões, desenvolver seu networking e cultivar relacionamentos profissionais com estratégia." />
+
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com" />
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin />
+
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
     <style>
-      *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
-      body { background: #06060B; }
-      ::selection { background: rgba(203,165,78,0.25); }
-      input::placeholder, textarea::placeholder { color: #5E5B6E; }
-      select option { background: #0E0E18; color: #EDE9E0; }
-      ::-webkit-scrollbar { width: 4px; }
-      ::-webkit-scrollbar-track { background: transparent; }
-      ::-webkit-scrollbar-thumb { background: #1A1A2C; border-radius: 4px; }
+      *,
+      *::before,
+      *::after {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
 
-      /* Feedback tátil visual: todo botão "afunda" levemente ao ser tocado/
-         clicado, como no iOS. Uma linha, aplicada a todo botão do app de
-         uma vez — nenhum componente precisa declarar isso individualmente. */
-      button:not(:disabled):active { transform: scale(0.97); }
-      button { transition: transform 90ms cubic-bezier(0.4, 0, 0.2, 1); }
+      body {
+        background: #06060B;
+      }
 
-      /* Indicador de "role pra baixo" na landing pública — sobe e desce
-         suavemente pra chamar atenção sem ser irritante. */
+      ::selection {
+        background: rgba(203,165,78,0.25);
+      }
+
+      input::placeholder,
+      textarea::placeholder {
+        color: #5E5B6E;
+      }
+
+      select option {
+        background: #0E0E18;
+        color: #EDE9E0;
+      }
+
+      ::-webkit-scrollbar {
+        width: 4px;
+      }
+
+      ::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      ::-webkit-scrollbar-thumb {
+        background: #1A1A2C;
+        border-radius: 4px;
+      }
+
+      button:not(:disabled):active {
+        transform: scale(0.97);
+      }
+
+      button {
+        transition:
+          transform 90ms cubic-bezier(0.4,0,0.2,1);
+      }
+
       @keyframes bounce {
-        0%, 100% { transform: translateY(0); opacity: 0.6; }
-        50% { transform: translateY(6px); opacity: 1; }
+        0%, 100% {
+          transform: translateY(0);
+          opacity: 0.6;
+        }
+        50% {
+          transform: translateY(6px);
+          opacity: 1;
+        }
       }
 
-      /* Desenho do radar hero na landing pública — um único momento
-         orquestrado na carga da página, não um efeito repetido por scroll. */
       @keyframes radarDrawIn {
-        from { transform: scale(0.6); opacity: 0; }
-        to   { transform: scale(1); opacity: 1; }
+        from {
+          transform: scale(0.6);
+          opacity: 0;
+        }
+        to {
+          transform: scale(1);
+          opacity: 1;
+        }
       }
 
-      /* Pulsação sutil dos nós-hub da ilustração de rede no hero. */
       @keyframes nodePulse {
-        0%, 100% { opacity: 0.75; }
-        50% { opacity: 1; }
+        0%, 100% {
+          opacity: 0.75;
+        }
+        50% {
+          opacity: 1;
+        }
       }
 
-      /* Respeita quem tem "reduzir movimento" ligado no sistema — inclusive
-         para as animações adicionadas nesta rodada (toast, skeleton, etc). */
+      /*
+       * CONEXIA DESKTOP
+       * Alteração exclusiva da Home V2.
+       * Não altera componentes ou dados.
+       * Não atua em telas abaixo de 1024px.
+       */
+
+      @media screen and (min-width: 1024px) {
+
+        main:has(
+          > section[aria-label="Pessoa que merece sua atenção"]
+        ) {
+          display: grid !important;
+          grid-template-columns:
+            minmax(0, 1.35fr)
+            minmax(330px, 0.9fr);
+          column-gap: 22px;
+          row-gap: 18px;
+          align-items: start;
+          max-width: 1240px !important;
+          padding: 30px 28px !important;
+          margin: 0 auto !important;
+        }
+
+        main:has(
+          > section[aria-label="Pessoa que merece sua atenção"]
+        ) > header {
+          grid-column: 1 / -1;
+          grid-row: 1;
+          margin-bottom: 4px !important;
+        }
+
+        main:has(
+          > section[aria-label="Pessoa que merece sua atenção"]
+        ) > section[
+          aria-label="Pessoa que merece sua atenção"
+        ] {
+          grid-column: 1;
+          grid-row: 2;
+          min-width: 0;
+          padding: 24px !important;
+          border-radius: 18px !important;
+        }
+
+        main:has(
+          > section[aria-label="Pessoa que merece sua atenção"]
+        ) > section[
+          aria-label="Ferramentas do CONÉXIA"
+        ] {
+          grid-column: 2;
+          grid-row: 2;
+          min-width: 0;
+          margin-top: 0 !important;
+          background: #11131B;
+          border: 1px solid rgba(203,165,78,0.19);
+          border-radius: 18px;
+          padding: 20px;
+        }
+
+        main:has(
+          > section[aria-label="Pessoa que merece sua atenção"]
+        ) > section[
+          aria-label="Ferramentas do CONÉXIA"
+        ] > h2 {
+          font-size: 25px !important;
+          margin-bottom: 16px !important;
+        }
+
+        main:has(
+          > section[aria-label="Pessoa que merece sua atenção"]
+        ) > section[
+          aria-label="Ferramentas do CONÉXIA"
+        ] > div {
+          grid-template-columns:
+            repeat(3, minmax(0, 1fr)) !important;
+          gap: 10px !important;
+        }
+
+        main:has(
+          > section[aria-label="Pessoa que merece sua atenção"]
+        ) > section[
+          aria-label="Ferramentas do CONÉXIA"
+        ] > div > button {
+          min-height: 88px !important;
+          padding: 11px 6px !important;
+          transition:
+            transform 150ms ease,
+            border-color 150ms ease,
+            background 150ms ease;
+        }
+
+        main:has(
+          > section[aria-label="Pessoa que merece sua atenção"]
+        ) > section[
+          aria-label="Ferramentas do CONÉXIA"
+        ] > div > button:hover {
+          transform: translateY(-2px);
+          border-color:
+            rgba(203,165,78,0.5) !important;
+          background: #1B1C25 !important;
+        }
+
+        main:has(
+          > section[aria-label="Pessoa que merece sua atenção"]
+        ) > section[
+          aria-label="Outras pessoas no radar"
+        ] {
+          grid-column: 1;
+          grid-row: 3;
+          margin-top: 0 !important;
+        }
+
+        main:has(
+          > section[aria-label="Pessoa que merece sua atenção"]
+        ) > footer {
+          grid-column: 1 / -1;
+          grid-row: 4;
+          margin-top: 10px !important;
+        }
+      }
+
       @media (prefers-reduced-motion: reduce) {
-        *, *::before, *::after {
+        *,
+        *::before,
+        *::after {
           animation-duration: 0.001ms !important;
           animation-iteration-count: 1 !important;
           transition-duration: 0.001ms !important;
@@ -62,8 +245,12 @@
       }
     </style>
   </head>
+
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <script
+      type="module"
+      src="/src/main.jsx">
+    </script>
   </body>
 </html>
