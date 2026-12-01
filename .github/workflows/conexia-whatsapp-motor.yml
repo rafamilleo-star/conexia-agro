@@ -1,0 +1,130 @@
+name: CONEXIA - WhatsApp Motor da Vitrine
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/conexia-whatsapp-motor.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: conexia-vitrine-whatsapp
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout da versão atual
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Salvar cópia de segurança antes das alterações
+        shell: bash
+        run: |
+          set -euo pipefail
+          git push origin "HEAD:refs/heads/backup/site-whatsapp-${GITHUB_SHA:0:12}"
+
+      - name: Atualizar somente a vitrine pública
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import base64, gzip, hashlib
+
+          component = Path('src/components')
+          landing = component / 'ConexiaMarketing.jsx'
+          if not landing.is_file():
+              raise SystemExit('Página pública ausente; nada foi alterado')
+          source = landing.read_text(encoding='utf-8')
+
+          # Verifique as duas características que identificam a versão revisada antes de editar.
+          if "const MODULES = [" not in source or 'function Phone({id,label})' not in source:
+              raise SystemExit('A vitrine atual não tem a estrutura esperada; publicação cancelada')
+          if "ConexiaWhatsAppShowcase" in source:
+              print('A vitrine já parece atualizada; mantendo o resultado sem duplicações')
+          else:
+              old = "import './ConexiaMarketing.css';"
+              assert source.count(old) == 1, 'Import de estilos não localizado de modo único'
+              source = source.replace(old, old + "\nimport ConexiaWhatsAppShowcase from './ConexiaWhatsAppShowcase.jsx';", 1)
+
+              old_title = 'Relacionamentos importantes não podem depender <em>apenas da memória.</em>'
+              new_title = 'Conheça mais pessoas. <em>Cuide melhor de cada relação.</em>'
+              assert source.count(old_title) == 1, 'Título original mudou: interrompendo com segurança'
+              source = source.replace(old_title, new_title, 1)
+
+              old_sub = 'O CONÉXIA une pessoas, contexto e inteligência para ajudar você a cultivar sua rede com intenção — e saber qual pode ser o próximo movimento.'
+              new_sub = 'Guarde o que importa sobre cada contato, lembre das conversas e mantenha os próximos passos em dia. Faça isso pelo aplicativo ou pelo WhatsApp, do jeito que você já usa todos os dias.'
+              assert source.count(old_sub) == 1, 'Subtítulo original mudou: interrompendo com segurança'
+              source = source.replace(old_sub, new_sub, 1)
+
+              old_intro = '<section className="cx-intro-section" id="ferramentas">'
+              new_sections = """<section className="cx-positioning" aria-labelledby="cx-positioning-title"><div className="cx-container"><div className="cxwa-overline">POR QUE O CONÉXIA EXISTE</div><h2 id="cx-positioning-title">Você conhece alguém, troca contato, conversa. <em>E depois?</em></h2><p>Reuniões, eventos, indicações, amigos, parceiros. Quanto mais pessoas você conhece, mais difícil fica lembrar de cada história e manter contato. O CONÉXIA ajuda você a guardar essas informações e continuar de onde a última conversa parou.</p><div className="cx-positioning-points"><div><strong>Conheça</strong><span>Inclua novas pessoas na sua rede.</span></div><div><strong>Lembre</strong><span>Recupere assuntos e compromissos.</span></div><div><strong>Mantenha contato</strong><span>Saiba o que ficou combinado e o que fazer depois.</span></div></div></div></section>
+              <ConexiaWhatsAppShowcase onSignup={onSignup}/>
+              <section className="cx-intro-section" id="ferramentas">"""
+              assert source.count(old_intro) == 1, 'Seção de ferramentas não encontrada'
+              source = source.replace(old_intro, new_sections, 1)
+
+              old_intro_heading = 'Uma plataforma. <em>Uma jornada conectada.</em>'
+              new_intro_heading = 'Tudo o que você precisa para <em>cuidar da sua rede.</em>'
+              assert source.count(old_intro_heading) == 1
+              source = source.replace(old_intro_heading, new_intro_heading, 1)
+              old_intro_p = 'Explore o CONÉXIA por dentro: a função à esquerda, o valor para você à direita e uma aplicação prática logo abaixo.'
+              new_intro_p = 'Comece pelo WhatsApp e descubra como as outras ferramentas ajudam você a conhecer, lembrar e acompanhar as pessoas da sua rede. Explore cada recurso e veja um exemplo de uso.'
+              assert source.count(old_intro_p) == 1
+              source = source.replace(old_intro_p, new_intro_p, 1)
+
+              old_whatsapp = "{id:'whatsapp',label:'WhatsApp',Icon:MessageCircle,kicker:'SUA REDE NO DIA A DIA',title:'Inteligência relacional onde a conversa já acontece.',value:'A experiência CONÉXIA também está no WhatsApp.',description:'Acesse o canal do assistente pelo WhatsApp, quando habilitado para sua conta. Uma forma prática de se aproximar das orientações da plataforma sem depender somente da navegação pelo aplicativo.',differential:'O WhatsApp participa de uma jornada relacional maior: o contexto e as prioridades continuam no CONÉXIA.',example:'Durante o dia, você abre o canal do CONÉXIA no WhatsApp para consultar o assistente conforme os recursos disponíveis.'},"
+              new_whatsapp = "{id:'whatsapp',label:'WhatsApp',Icon:MessageCircle,kicker:'O JEITO MAIS FÁCIL DE COMEÇAR',title:'Seu CONÉXIA também funciona na conversa que você já conhece.',value:'Você manda uma mensagem. O CONÉXIA ajuda a cuidar do que vem depois.',description:'Pelo WhatsApp, você pode cadastrar contatos, encaminhar informações, registrar encontros, consultar sua rede e suas próximas tarefas, organizar ações e pedir análises. Pode usar texto ou áudio. Algumas consultas e orientações avançadas dependem do plano e de uma conta vinculada.',differential:'Não precisa preencher um sistema depois de cada conversa. Use um hábito que você já tem para manter o histórico e os próximos passos organizados. A Teia e as demais telas mostram tudo com mais profundidade no aplicativo.',example:'Acabou de conhecer um parceiro? Compartilhe o contato. Saiu de uma reunião? Conte o que foi combinado. Tem conversa amanhã? Pergunte pelo histórico e se prepare.'},"
+              assert source.count(old_whatsapp) == 1, 'Texto do módulo WhatsApp mudou; nada será atualizado'
+              source = source.replace(old_whatsapp, new_whatsapp, 1)
+
+              landing.write_text(source, encoding='utf-8')
+
+          assets = {'ConexiaWhatsAppShowcase.jsx': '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', 'ConexiaWhatsAppShowcase.css': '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'}
+          checks = {'ConexiaWhatsAppShowcase.jsx': '919c1a8fe97b617bb6d42d4c5254f3a1a1e723f62808686fcfe9c8276072c7f7', 'ConexiaWhatsAppShowcase.css': '1067e58b269a82f51020de470c09af54006edcf7a52f05cf26f1fa72314b9741'}
+          for name, packed in assets.items():
+              raw = gzip.decompress(base64.b64decode(packed))
+              if hashlib.sha256(raw).hexdigest() != checks[name]:
+                  raise SystemExit('Falha na validação de integridade: ' + name)
+              (component / name).write_bytes(raw)
+
+          check = landing.read_text(encoding='utf-8')
+          assert check.count('<ConexiaWhatsAppShowcase onSignup={onSignup}/>') == 1
+          assert check.count('cx-module-section') >= 1
+          assert 'onSignup' in check and 'onLogin' in check
+          assert 'inteligencia-relacional.html' in check and 'networking-profissional.html' in check
+          assert 'id="quem-somos"' in check and 'id="conteudos"' in check
+          print('Página pública atualizada sem alterar App.jsx, API, Meta, login ou pagamentos.')
+          PYTHON
+          git diff --check
+
+      - name: Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Validar build completo antes de publicar
+        run: npm run build
+
+      - name: Publicar somente se todos os testes passarem
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/components/ConexiaMarketing.jsx src/components/ConexiaWhatsAppShowcase.jsx src/components/ConexiaWhatsAppShowcase.css
+          if git diff --cached --quiet; then
+            echo "Nenhuma alteração adicional necessária"
+            exit 0
+          fi
+          git commit -m "feat: WhatsApp como motor da vitrine CONEXIA"
+          git push origin HEAD:main
