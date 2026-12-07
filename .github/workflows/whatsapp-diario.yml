@@ -1,0 +1,37 @@
+name: CONEXIA - WhatsApp Diario
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 11 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conexia-whatsapp-diario
+  cancel-in-progress: false
+
+jobs:
+  envio-diario:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Baixar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verificar script de envio
+        run: |
+          test -f whatsapp-diario.cjs || {
+            echo "ERRO: whatsapp-diario.cjs nao encontrado"
+            exit 1
+          }
+
+      - name: Executar envio diario
+        run: node whatsapp-diario.cjs
