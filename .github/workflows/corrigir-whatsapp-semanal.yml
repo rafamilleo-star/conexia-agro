@@ -1,59 +1,37 @@
-
-name: Corrigir WhatsApp Semanal CONEXIA
+name: CONEXIA - WhatsApp Semanal
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "30 11 * * 1"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: correcao-whatsapp-semanal
+  group: conexia-whatsapp-semanal
   cancel-in-progress: false
 
 jobs:
-  corrigir:
-    name: Aplicar correcao WhatsApp
+  enviar-resumo:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
-      - name: Baixar codigo
+      - name: Baixar repositorio
         uses: actions/checkout@v4
-        with:
-          persist-credentials: true
 
-      - name: Configurar Node
+      - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: "22"
 
-      - name: Verificar arquivos
+      - name: Verificar arquivo
         run: |
-          test -f .github/workflows/corrigir-whatsapp-semanal.cjs
-          test -f api/meta-whatsapp-webhook.js
-          test -f api/_lib/relationshipAssistant/notificationLog.js
+          test -f corrigir-whatsapp-semanal.cjs || {
+            echo "ERRO: Script nao encontrado na raiz"
+            exit 1
+          }
 
-      - name: Executar correcao
-        run: node .github/workflows/corrigir-whatsapp-semanal.cjs
-
-      - name: Validar codigo
-        run: |
-          git diff --check
-          node --check api/meta-whatsapp-webhook.js
-          node --check api/_lib/relationshipAssistant/notificationLog.js
-
-      - name: Salvar correcao
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add \
-            api/meta-whatsapp-webhook.js \
-            api/_lib/relationshipAssistant/notificationLog.js
-
-          if git diff --cached --quiet; then
-            echo "Nenhuma alteracao pendente."
-          else
-            git commit -m "fix: registrar entrega WhatsApp Meta"
-            git push
-          fi
+      - name: Executar envio semanal
+        run: node corrigir-whatsapp-semanal.cjs
