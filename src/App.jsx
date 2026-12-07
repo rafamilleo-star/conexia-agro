@@ -6687,15 +6687,13 @@ function Auth({ onAuth, initialMode = "signup" }) {
             </div>
           )}
         </div>
-        <button onClick={() => window.history.back()} style={{ background:"none", border:"none", fontFamily:"'DM Sans'", fontSize:11, color:C.txL, cursor:"pointer", marginTop:14, display:"block", width:"100%", textAlign:"center" }}>← Voltar para a página inicial</button>
+        <a href="/" style={{ background:"none", border:"none", fontFamily:"'DM Sans'", fontSize:11, color:C.txL, cursor:"pointer", marginTop:14, display:"block", width:"100%", textAlign:"center", textDecoration:"none" }}>← Voltar para a página inicial</a>
         <p style={{ fontFamily: "'DM Sans'", fontSize: 11, color: C.txL, marginTop: 8 }}>"Networking, além do cafezinho" · Rafael Milléo</p>
         <p style={{ fontFamily: "'DM Sans'", fontSize: 10, color: C.txL, opacity: 0.7, marginTop: 10, lineHeight: 1.5 }}>{BRAND.legalName} · CNPJ {BRAND.legalCnpj}<br/>{BRAND.legalAddress}</p>
       </div>
     </div>
   );
 }
-
-
 /* ═══ RESET DE SENHA ══════════════════════════════════════ */
 function ResetPassword({ onDone }) {
   const [pass, setPass] = useState("");
