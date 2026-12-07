@@ -7139,7 +7139,8 @@ function App() {
 
 
   // Splash aparece imediatamente na primeira abertura, independente do estado de auth
-  if (!splashShown) return <SplashScreen onDone={() => setSplashShown(true)} />;
+// Tela inicial intermediaria desativada.
+// A abertura segue diretamente para o fluxo normal.
 
 
   if (state === "loading") return (
