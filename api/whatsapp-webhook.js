@@ -610,7 +610,7 @@ async function setPendingAction(userId, intent, data) {
   await sb(`whatsapp_pending_actions?user_id=eq.${userId}`, { method: 'DELETE' }).catch(() => {});
   await sb('whatsapp_pending_actions', {
     method: 'POST',
-    body: JSON.stringify({ user_id: userId, intent, data: data || {} }),
+    body: JSON.stringify({ user_id: userId, intent, data: data || {}, ...(intent === 'meeting_followup' ? { expires_at: new Date(Date.now() + 72 * 3600000).toISOString() } : {}) }),
   }).catch((e) => console.error('[whatsapp-webhook] falha ao gravar ação pendente:', e.message));
 }
 async function clearPendingAction(userId) {
@@ -1280,6 +1280,186 @@ export async function handleIncomingMessage(number, text, sendReply, messageId) 
       return;
     }
   }
+
+
+// CONEXIA: acompanhamento de compromissos vencidos.
+// Nunca presume que uma reuniao aconteceu.
+if (pending?.intent === 'meeting_followup') {
+  const d = pending.data || {};
+  const answer = String(text || '').trim();
+  const norm = answer.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const cid = d.contact_id;
+
+  const rows = await sb(
+    `contacts?id=eq.${cid}&user_id=eq.${userIdProfile}&select=id,name,next_action,next_action_date&limit=1`
+  );
+  const contato = rows?.[0];
+
+  if (!contato) {
+    await clearPendingAction(userIdProfile);
+    await sendReply(number, 'Não encontrei esse contato na sua rede. Nenhum registro foi alterado.');
+    return;
+  }
+
+  const sameTask =
+    contato.next_action === d.event_title &&
+    contato.next_action_date === d.event_date;
+
+  if (d.stage === 'question') {
+    if (/^(sim|s|aconteceu|realizada|realizado|foi)\b/.test(norm)) {
+      await setPendingAction(userIdProfile, 'meeting_followup', {
+        ...d, stage: 'notes'
+      });
+      await sendReply(number,
+        `Ótimo. O que foi discutido com *${contato.name}*? Pode contar decisões, outros participantes e próximos passos. Se preferir, responda *SEM DETALHES*.`
+      );
+      return;
+    }
+
+    if (/^(adiada|adiado|remarcada|remarcado|nao aconteceu|nao ocorreu)\b/.test(norm)) {
+      await setPendingAction(userIdProfile, 'meeting_followup', {
+        ...d, stage: 'new_date'
+      });
+      await sendReply(number,
+        'Para qual data foi remarcada? Responda *DD/MM/AAAA*.'
+      );
+      return;
+    }
+
+    if (/^(cancelada|cancelado|cancelar)\b/.test(norm)) {
+      if (!sameTask) {
+        await clearPendingAction(userIdProfile);
+        await sendReply(number,
+          'Esse compromisso já foi alterado no aplicativo. Não modifiquei os dados.'
+        );
+        return;
+      }
+
+      await sb(`contacts?id=eq.${cid}&user_id=eq.${userIdProfile}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          next_action: null,
+          next_action_date: null,
+          next_action_reminded_at: null
+        }),
+      });
+
+      await clearPendingAction(userIdProfile);
+      await sendReply(number,
+        '✅ Compromisso cancelado e pendência encerrada. Não registrei interação.'
+      );
+      return;
+    }
+
+    await sendReply(number,
+      'A reunião aconteceu? Responda *SIM*, *ADIADA* ou *CANCELADA*.'
+    );
+    return;
+  }
+
+  if (d.stage === 'new_date') {
+    const m = answer.match(/^([0-3]\d)\/([01]\d)\/(20\d{2})$/);
+    const iso = m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+    const date = iso ? new Date(`${iso}T12:00:00Z`) : null;
+
+    if (
+      !date ||
+      date.toISOString().slice(0, 10) !== iso ||
+      iso < new Date().toLocaleDateString('en-CA', {
+        timeZone: 'America/Sao_Paulo'
+      })
+    ) {
+      await sendReply(number,
+        'Informe uma data válida, de hoje em diante, no formato *DD/MM/AAAA*.'
+      );
+      return;
+    }
+
+    if (!sameTask) {
+      await clearPendingAction(userIdProfile);
+      await sendReply(number,
+        'A ação original já mudou no aplicativo; não sobrescrevi a nova data.'
+      );
+      return;
+    }
+
+    await sb(`contacts?id=eq.${cid}&user_id=eq.${userIdProfile}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        next_action_date: iso,
+        next_action_reminded_at: null
+      }),
+    });
+
+    await clearPendingAction(userIdProfile);
+    await sendReply(number,
+      `✅ Reagendado para *${answer}*. A nova data está salva na sua rede CONÉXIA.`
+    );
+    return;
+  }
+
+  if (d.stage === 'notes') {
+    if (/^(cancelar|voltar)\b/.test(norm)) {
+      await clearPendingAction(userIdProfile);
+      await sendReply(number,
+        'Combinado. Não registrei a interação.'
+      );
+      return;
+    }
+
+    const semDetalhes = /^(sem detalhes|nada a acrescentar)$/.test(norm);
+    const note = semDetalhes ? '' : answer.slice(0, 4000);
+
+    if (!note && !semDetalhes) {
+      await sendReply(number,
+        'Conte brevemente o que aconteceu ou responda *SEM DETALHES*.'
+      );
+      return;
+    }
+
+    const description =
+      `${d.event_title} (${d.event_date})` +
+      (note ? ` — ${note}` : ' — realização confirmada pelo usuário');
+
+    await sb('interactions', {
+      method: 'POST',
+      body: JSON.stringify({
+        user_id: userIdProfile,
+        contact_id: cid,
+        type: 'reuniao',
+        description,
+        sentiment: 'neutro',
+        value_generated: false
+      }),
+    });
+
+    if (sameTask) {
+      await sb(`contacts?id=eq.${cid}&user_id=eq.${userIdProfile}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          last_interaction_at: new Date().toISOString(),
+          next_action: null,
+          next_action_date: null,
+          next_action_reminded_at: null
+        }),
+      });
+    } else {
+      await sb(`contacts?id=eq.${cid}&user_id=eq.${userIdProfile}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          last_interaction_at: new Date().toISOString()
+        }),
+      });
+    }
+
+    await clearPendingAction(userIdProfile);
+    await setFocusContact(userIdProfile, cid);
+    await sendReply(number,
+      `✅ Interação com *${contato.name}* registrada. Se quiser criar uma próxima ação ou vincular outros participantes, me diga os nomes e os encaminhamentos.`
+    );
+    return;
+  }
+}
 
   // 2.5b Pendência de parabéns (aniversário de hoje): "sim" registra a conversa, "não" só fecha.
   if (pending?.intent === 'birthday_congrats_suggestion') {

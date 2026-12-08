@@ -132,9 +132,21 @@ export default async function handler(req, res) {
 
       const atrasada = contato.next_action_date < hojeISO;
       const dataFormatada = new Date(contato.next_action_date + 'T00:00:00').toLocaleDateString('pt-BR');
-      const texto = atrasada
-        ? `⏰ Lembrete atrasado: *${contato.next_action}* com *${contato.name}* (era pra ${dataFormatada}).`
-        : `⏰ Lembrete de hoje: *${contato.next_action}* com *${contato.name}*.`;
+      const ehEncontro = /\b(reuni[aã]o|visita|encontro|conversa|almo[cç]o|call|videoconfer[eê]ncia)\b/i.test(contato.next_action);
+      const pedeConfirmacao = atrasada && ehEncontro;
+
+      if (pedeConfirmacao) {
+        const abertas = await sb(`whatsapp_pending_actions?user_id=eq.${contato.user_id}&expires_at=gt.${new Date().toISOString()}&select=intent&limit=1`);
+        if (abertas?.length) {
+          continue;
+        }
+      }
+
+      const texto = pedeConfirmacao
+        ? `📋 Você tinha *${contato.next_action}* com *${contato.name}* em ${dataFormatada}.\n\n*Aconteceu?* Responda *SIM*, *ADIADA* ou *CANCELADA*. Assim posso registrar a interação, os encaminhamentos ou atualizar o compromisso.`
+        : atrasada
+          ? `⏰ Lembrete atrasado: *${contato.next_action}* com *${contato.name}* (era pra ${dataFormatada}).`
+          : `⏰ Lembrete de hoje: *${contato.next_action}* com *${contato.name}*.`;
 
       // Lacuna conhecida: os textos existentes continuam sendo texto livre;
       // este ajuste não inventa nem cadastra templates aprovados na Meta.
@@ -151,6 +163,23 @@ export default async function handler(req, res) {
       }
 
       state.enviados++;
+      if (pedeConfirmacao) {
+        await sb('whatsapp_pending_actions', {
+          method: 'POST',
+          body: JSON.stringify({
+            user_id: contato.user_id,
+            intent: 'meeting_followup',
+            data: {
+              contact_id: contato.id,
+              contact_name: contato.name,
+              event_title: contato.next_action,
+              event_date: contato.next_action_date,
+              stage: 'question',
+            },
+            expires_at: new Date(Date.now() + 72 * 3600000).toISOString(),
+          }),
+        }).catch(e => console.error('[meeting_followup] pendência:', e.message));
+      }
       await sb(`contacts?id=eq.${contato.id}`, {
         method: 'PATCH',
         body: JSON.stringify({ next_action_reminded_at: new Date().toISOString() }),
