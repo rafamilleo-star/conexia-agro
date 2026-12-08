@@ -1,282 +1,174 @@
-name: CONEXIA - Danna grava no Google Calendar
+name: CONEXIA - Corrigir Google Calendar
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - '.github/workflows/danna-google-calendar.yml'
+      - '.github/workflows/danna-google-calendar-corrigido.yml'
 
 permissions:
   contents: write
 
-concurrency:
-  group: danna-google-calendar
-  cancel-in-progress: false
-
 jobs:
-  implementar:
+  corrigir:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     steps:
-      - name: Baixar repositorio
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Criar backup antes de alterar
+      - name: Backup
+        run: git push origin "HEAD:refs/heads/backup/google-fix-${GITHUB_SHA:0:12}"
+      - name: Aplicar correcao
         shell: bash
         run: |
           set -euo pipefail
-          git push origin "HEAD:refs/heads/backup/google-calendar-${GITHUB_SHA:0:12}"
-
-      - name: Implementar Google Calendar
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 - <<'PYCODE'
+          python3 - <<'PY'
           from pathlib import Path
+          from textwrap import dedent
 
-          GOOGLE = Path('api/_lib/relationshipAssistant/googleCalendar.js')
-          AGENDA = Path('api/_lib/agendaWhatsapp.js')
-          WEBHOOK = Path('api/whatsapp-webhook.js')
-          APP = Path('src/App.jsx')
-          CALLBACK = Path('api/calendar-oauth/google-callback.js')
-          HELPER = Path('api/_lib/googleCalendarWrite.js')
-
-          def replace_once(path, old, new, label):
-              text = path.read_text(encoding='utf-8')
-              if new in text:
-                  print('JA FEITO:', label)
+          def edit(path, old, new):
+              p = Path(path)
+              s = p.read_text()
+              if new in s:
+                  print('Ja atualizado:', path)
                   return
-              n = text.count(old)
-              if n != 1:
-                  raise RuntimeError(f'{label}: esperado um ponto de substituicao, encontrado {n}; sem escrita')
-              path.write_text(text.replace(old, new, 1), encoding='utf-8')
-              print('OK:', label)
+              if s.count(old) != 1:
+                  raise RuntimeError('Nao foi possivel localizar trecho unico em ' + path)
+              p.write_text(s.replace(old, new, 1))
+              print('Atualizado:', path)
 
-          helper = r'''// CONEXIA | Google Calendar: criacao opt-in de compromissos com data e hora.
-          // Usa somente a conta Google do proprio usuario, previamente autorizada.
-          // Event ID deterministico por tarefa, evitando duplicacao em repeticoes.
+          lib = Path('api/_lib/googleCalendarWrite.js')
+          if lib.exists():
+              raise RuntimeError('Helper ja existe: revisar antes de substituir')
+          lib.write_text(dedent('''\
           import { refreshGoogleAccessToken } from './relationshipAssistant/googleCalendar.js';
           import { supabaseRest as sb } from './relationshipAssistant/notificationLog.js';
 
-          const EVENT_URL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
-          const TIME_ZONE = 'America/Sao_Paulo';
+          const BASE = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+          const TZ = 'America/Sao_Paulo';
 
-          function validDate(date) {
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return false;
-            const parsed = new Date(${date}T12:00:00Z);
-            return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
-          }
-
-          function validTime(time) {
-            if (!/^\d{2}:\d{2}$/.test(String(time || ''))) return false;
-            const [hh, mm] = time.split(':').map(Number);
-            return hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59;
-          }
-
-          export function buildGoogleEvent(task, title, date, time, durationMinutes = 60) {
-            if (!task?.id || !validDate(date) || !validTime(time)) return null;
-            const eventId = 'c' + String(task.id).replace(/-/g, '').toLowerCase();
-            if (!/^c[0-9a-f]{32}$/.test(eventId)) return null;
-            const minutes = Math.min(240, Math.max(15, Number(durationMinutes) || 60));
-            const start = ${date}T${time}:00-03:00;
-            const end = new Date(Date.parse(start) + minutes * 60000).toISOString();
-            return {
-              id: eventId,
-              summary: String(title || 'Compromisso CONEXIA').slice(0, 250),
-              description: 'Criado pela Danna no CONEXIA. Participantes nao sao convidados automaticamente.',
-              start: { dateTime: start, timeZone: TIME_ZONE },
-              end: { dateTime: end, timeZone: TIME_ZONE },
-              extendedProperties: { private: { conexia_task_id: String(task.id) } },
-            };
-          }
-
-          export async function createGoogleEventForTask({ userId, task, title, date, time }) {
-            const event = buildGoogleEvent(task, title, date, time);
-            if (!event) return { ok: false, reason: 'data_ou_hora_invalida' };
-            let conn;
-            try {
-              const rows = await sb(calendar_connections?user_id=eq.${userId}&provider=eq.google&status=eq.active&select=refresh_token&limit=1);
-              conn = rows?.[0];
-            } catch (error) {
-              console.error('[calendar-write] nao foi possivel consultar conexao:', error.message);
-              return { ok: false, reason: 'conexao_indisponivel' };
+          export async function writeGoogleEvent({ userId, task, title, date, time }) {
+            if (!task?.id || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date || '') || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time || '')) {
+              return { ok: false, reason: 'data_hora_invalida' };
             }
-            if (!conn?.refresh_token) return { ok: false, reason: 'google_nao_conectado' };
-
+            const dt = new Date(`${date}T12:00:00Z`);
+            if (!Number.isFinite(dt.getTime()) || dt.toISOString().slice(0, 10) !== date) {
+              return { ok: false, reason: 'data_invalida' };
+            }
+            const id = 'c' + String(task.id).replaceAll('-', '').toLowerCase();
+            if (!/^c[0-9a-f]{32}$/.test(id)) return { ok: false, reason: 'id_invalido' };
             try {
-              const auth = await refreshGoogleAccessToken(conn.refresh_token);
-              const result = await fetch(${EVENT_URL}?sendUpdates=none, {
+              const rows = await sb(`calendar_connections?user_id=eq.${userId}&provider=eq.google&status=eq.active&select=refresh_token&limit=1`);
+              if (!rows?.[0]?.refresh_token) return { ok: false, reason: 'sem_conexao' };
+              const token = await refreshGoogleAccessToken(rows[0].refresh_token);
+              const begin = `${date}T${time}:00-03:00`;
+              const end = new Date(Date.parse(begin) + 3600000).toISOString();
+              const response = await fetch(`${BASE}?sendUpdates=none`, {
                 method: 'POST',
-                headers: {
-                  Authorization: Bearer ${auth.access_token},
-                  'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(event),
-                signal: AbortSignal.timeout(15000),
+                headers: { Authorization: `Bearer ${token.access_token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  id,
+                  summary: String(title).slice(0, 250),
+                  description: 'Criado pela Danna no CONEXIA. Sem convites automaticos.',
+                  start: { dateTime: begin, timeZone: TZ },
+                  end: { dateTime: end, timeZone: TZ },
+                  extendedProperties: { private: { conexia_task_id: String(task.id) } }
+                }),
+                signal: AbortSignal.timeout(15000)
               });
-              if (result.status === 409) {
-                return { ok: true, alreadyExisted: true };
-              }
-              if (!result.ok) {
-                const response = await result.json().catch(() => ({}));
-                console.error('[calendar-write] erro Google', result.status, response?.error?.status || '');
-                return {
-                  ok: false,
-                  reason: result.status === 403 ? 'google_reautorizar' :
-                    result.status === 401 ? 'google_reautorizar' : 'google_recusou',
-                };
-              }
-              const data = await result.json();
-              return { ok: true, url: data.htmlLink || null };
-            } catch (error) {
-              console.error('[calendar-write] falha segura:', error.message);
-              return { ok: false, reason: /invalid_grant|token/i.test(error.message) ? 'google_reautorizar' : 'falha_temporaria' };
+              if (response.ok || response.status === 409) return { ok: true };
+              console.error('[Danna Calendar] HTTP', response.status);
+              return { ok: false, reason: [401,403].includes(response.status) ? 'reautorizar' : 'google_recusou' };
+            } catch (err) {
+              console.error('[Danna Calendar] erro:', err?.message);
+              return { ok: false, reason: 'erro_temporario' };
             }
           }
-          '''
+          '''))
 
-          if not HELPER.exists():
-              HELPER.write_text(helper, encoding='utf-8')
-              print('OK: helper de criacao do Google Calendar')
-          elif HELPER.read_text(encoding='utf-8') != helper:
-              raise RuntimeError('Arquivo helper ja existe com conteudo diferente. Nao sobrescrevo.')
+          edit('api/_lib/relationshipAssistant/googleCalendar.js',
+               "const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';",
+               "const SCOPE = 'https://www.googleapis.com/auth/calendar.events';")
+          edit('api/_lib/agendaWhatsapp.js',
+               "const TZ = 'America/Sao_Paulo';",
+               "import { writeGoogleEvent } from './googleCalendarWrite.js';\nconst TZ = 'America/Sao_Paulo';")
 
-          replace_once(
-              GOOGLE,
-              "const SCOPE = 'https://www.googleapis.com/auth/calendar.readonly';",
-              "const SCOPE = 'https://www.googleapis.com/auth/calendar.events';",
-              'permissao OAuth de eventos'
-          )
-
-          replace_once(
-              CALLBACK,
-              "const APP_URL = 'https://conexia-agro-chi.vercel.app';",
-              "const APP_URL = 'https://www.iagrosolucoes.com';",
-              'retorno OAuth para dominio oficial do app'
-          )
-
-          replace_once(
-              AGENDA,
-              "const TZ = 'America/Sao_Paulo';",
-              "import { createGoogleEventForTask } from './googleCalendarWrite.js';\nconst TZ = 'America/Sao_Paulo';",
-              'importar helper de escrita'
-          )
-
-          old = '''export async function registrarCompromisso({ userId, texto }) {
+          file = Path('api/_lib/agendaWhatsapp.js')
+          data = file.read_text()
+          start = data.index('export async function registrarCompromisso({ userId, texto }) {')
+          new = dedent('''\
+          export async function registrarCompromisso({ userId, texto, fallbackDate = null }) {
             const c = parseCompromisso(texto);
             if (!c) return null;
-            await sbAgenda('tasks_agenda', {
+            if (!c.prazo && /^\\d{4}-\\d{2}-\\d{2}$/.test(fallbackDate || '')) c.prazo = fallbackDate;
+            const rows = await sbAgenda('tasks_agenda', {
               method: 'POST',
               body: JSON.stringify({ user_id: userId, titulo: c.titulo, prazo: c.prazo, status: 'pendente', origem: 'whatsapp' }),
             });
-            const quando = c.prazo ? formatData(c.prazo) : 'sem data';
-            return { ...c, resumo: ✅ Anotado na sua agenda: *${c.titulo}* (${quando}). };
-          }'''
-
-          new = '''export async function registrarCompromisso({ userId, texto, fallbackDate = null }) {
-            const c = parseCompromisso(texto);
-            if (!c) return null;
-            if (!c.prazo && /^\\d{4}-\\d{2}-\\d{2}$/.test(String(fallbackDate || ''))) {
-              c.prazo = fallbackDate;
-            }
-            const saved = await sbAgenda('tasks_agenda', {
-              method: 'POST',
-              body: JSON.stringify({ user_id: userId, titulo: c.titulo, prazo: c.prazo, status: 'pendente', origem: 'whatsapp' }),
-            });
-            const task = saved?.[0];
-            const quando = c.prazo ? formatData(c.prazo) : 'sem data';
-            let resumo = ✅ Anotado na sua agenda CONEXIA: *${c.titulo}* (${quando}).;
-            if (task?.id && c.prazo && c.horario) {
-              const result = await createGoogleEventForTask({
-                userId, task, title: c.titulo, date: c.prazo, time: c.horario,
-              });
-              if (result.ok) {
-                resumo += '\\n📆 Compromisso também salvo no Google Calendar.';
-              } else if (result.reason === 'google_reautorizar') {
-                resumo += '\\n⚠️ Google Calendar ainda sem permissão de gravação. Entre no Perfil e clique em Reautorizar Google Calendar. O compromisso permanece salvo no CONEXIA.';
-              } else if (result.reason === 'google_nao_conectado') {
-                resumo += '\\nℹ️ Para salvar também no Google, conecte o calendário no Perfil. O compromisso está salvo no CONEXIA.';
-              } else {
-                resumo += '\\n⚠️ O Google Calendar não confirmou a gravação. O compromisso foi salvo somente no CONEXIA.';
-              }
+            const when = c.prazo ? formatData(c.prazo) : 'sem data';
+            let resumo = `✅ Anotado na sua agenda CONEXIA: *${c.titulo}* (${when}).`;
+            if (c.prazo && c.horario && rows?.[0]?.id) {
+              const result = await writeGoogleEvent({ userId, task: rows[0], title: c.titulo, date: c.prazo, time: c.horario });
+              if (result.ok) resumo += '\\n📆 Também salvo no Google Calendar.';
+              else resumo += result.reason === 'reautorizar'
+                ? '\\n⚠️ Reautorize o Google Calendar no Perfil para liberar a gravação.'
+                : '\\n⚠️ Salvo no CONEXIA, mas ainda não confirmado no Google Calendar.';
             } else if (c.prazo && !c.horario) {
-              resumo += '\\nPara colocar no Google Calendar, me informe também o horário do compromisso.';
+              resumo += '\\nInforme também o horário para salvar no Google Calendar.';
             }
-            return { ...c, task_id: task?.id || null, resumo };
-          }'''
+            return { ...c, resumo };
+          }
+          ''')
+          # A funcao registrarCompromisso e a ultima do arquivo original.
+          if data[start:].count('export async function registrarCompromisso') != 1:
+              raise RuntimeError('Funcao de agenda alterada; nao sobrescrever')
+          file.write_text(data[:start] + new)
 
-          replace_once(AGENDA, old, new, 'gravar compromissos na agenda e no Google')
+          edit('api/whatsapp-webhook.js',
+               'registrarCompromisso({ userId: userIdProfile, texto: text })',
+               'registrarCompromisso({ userId: userIdProfile, texto: text, fallbackDate: intentData.next_action_date })')
 
-          old = '''      const anotado = await registrarCompromisso({ userId: userIdProfile, texto: text }).catch((e) => {'''
-          new = '''      const anotado = await registrarCompromisso({ userId: userIdProfile, texto: text, fallbackDate: intentData.next_action_date }).catch((e) => {'''
-          replace_once(WEBHOOK, old, new, 'reconhecer data da analise de intencao')
-
-          old = '''    await sendReply(number, 🗓️ Anotado! Próxima ação com *${match.name}*: ${intentData.next_action}${prazo}.${intentData.next_action_date ? '\\n\\nTe aviso por aqui quando chegar o dia.' : ''});'''
-
-          new = '''    let avisoGoogle = '';
-              if (/(agend|marc|reuni|encontro|visita|compromisso)/i.test(text)) {
-                const compromisso = await registrarCompromisso({
-                  userId: userIdProfile, texto: text, fallbackDate: intentData.next_action_date,
-                }).catch(error => {
-                  console.error('[agenda-google] falha no registro:', error.message);
-                  return null;
-                });
-                if (compromisso) avisoGoogle = \\n\\n${compromisso.resumo};
+          hook = Path('api/whatsapp-webhook.js')
+          content = hook.read_text()
+          target = "    await sendReply(number, `🗓️ Anotado! Próxima ação com *${match.name}*: ${intentData.next_action}${prazo}.${intentData.next_action_date ? '\\n\\nTe aviso por aqui quando chegar o dia.' : ''}`);"
+          replacement = dedent('''\
+              let googleInfo = '';
+              if (/(agend|marc|reuni|encontro|visita|compromisso)/i.test(text) && /\\b([01]?\\d|2[0-3])(?::|h)[0-5]\\d?\\b/i.test(text)) {
+                const calendarTask = await registrarCompromisso({ userId: userIdProfile, texto: text, fallbackDate: intentData.next_action_date }).catch(() => null);
+                googleInfo = calendarTask ? `\\n\\n${calendarTask.resumo}` : '';
               }
-              await sendReply(number, 🗓️ Anotado! Próxima ação com *${match.name}*: ${intentData.next_action}${prazo}.${intentData.next_action_date ? '\\n\\nTe aviso por aqui quando chegar o dia.' : ''}${avisoGoogle});'''
+              await sendReply(number, `🗓️ Anotado! Próxima ação com *${match.name}*: ${intentData.next_action}${prazo}.${intentData.next_action_date ? '\\n\\nTe aviso por aqui quando chegar o dia.' : ''}${googleInfo}`);
+          ''').rstrip()
+          if content.count(target) != 1:
+              raise RuntimeError('Mensagem de agenda nao localizada; nenhuma alteracao publicada')
+          hook.write_text(content.replace(target, replacement, 1))
 
-          replace_once(WEBHOOK, old, new, 'ligar reunioes com contato ao Google Calendar')
-
-          old = '''          <button onClick={handleDisconnect} disabled={disconnecting} style={{ background: "transparent", border: 1px solid ${C.brd}, borderRadius: 6, padding: "6px 12px", fontFamily: "'DM Sans'", fontSize: 12, color: C.txM, cursor: "pointer" }}>
-                      {disconnecting ? "Desconectando..." : "Desconectar"}
-                    </button>'''
-
-          new = '''          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      <button onClick={handleConnect} disabled={connecting} style={{ background: C.gold, border: "none", borderRadius: 6, padding: "6px 10px", fontFamily: "'DM Sans'", fontSize: 12, color: "#0D0D0D", cursor: "pointer" }}>
-                        {connecting ? "Redirecionando..." : "Reautorizar Google Calendar"}
-                      </button>
-                      <button onClick={handleDisconnect} disabled={disconnecting} style={{ background: "transparent", border: 1px solid ${C.brd}, borderRadius: 6, padding: "6px 12px", fontFamily: "'DM Sans'", fontSize: 12, color: C.txM, cursor: "pointer" }}>
-                        {disconnecting ? "Desconectando..." : "Desconectar"}
-                      </button>
-                    </div>'''
-
-          replace_once(APP, old, new, 'botao seguro de reautorizacao')
-
-          print('CONCLUIDO: necessaria reautorizacao Google pelo usuario.')
-          PYCODE
-
+          app = Path('src/App.jsx')
+          content = app.read_text()
+          marker = '<button onClick={handleDisconnect} disabled={disconnecting}'
+          if content.count(marker) != 1:
+              raise RuntimeError('Botao de desconexao nao localizado')
+          button = '<button onClick={handleConnect} disabled={connecting} style={{ background: C.gold, color: "#0D0D0D", border: "none", borderRadius: 6, padding: "6px 10px", cursor: "pointer" }}>Reautorizar Google Calendar</button>\n          '
+          app.write_text(content.replace(marker, button + marker, 1))
+          print('Arquivos preparados sem alterar credenciais ou eventos existentes.')
+          PY
           node --check api/_lib/googleCalendarWrite.js
           node --check api/_lib/agendaWhatsapp.js
-          node --check api/_lib/relationshipAssistant/googleCalendar.js
-          node --check api/calendar-oauth/google-callback.js
           node --check api/whatsapp-webhook.js
           git diff --check
-
-      - name: Configurar Node
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-
       - name: Validar build
         run: |
           npm ci
           npm run build
-
-      - name: Publicar somente se validado
-        shell: bash
+      - name: Publicar
         run: |
-          set -euo pipefail
+          set -e
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add api/_lib/googleCalendarWrite.js api/_lib/agendaWhatsapp.js api/_lib/relationshipAssistant/googleCalendar.js api/calendar-oauth/google-callback.js api/whatsapp-webhook.js src/App.jsx
-
-          if git diff --cached --quiet; then
-            echo "Nenhuma alteracao necessaria."
-            exit 0
-          fi
-
-          git commit -m "feat: Danna cria compromissos no Google Calendar com OAuth"
+          git add api/_lib/googleCalendarWrite.js api/_lib/agendaWhatsapp.js api/_lib/relationshipAssistant/googleCalendar.js api/whatsapp-webhook.js src/App.jsx
+          git commit -m "fix: permitir Danna criar eventos no Google Calendar"
           git push origin HEAD:main
