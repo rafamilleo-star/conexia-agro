@@ -2618,6 +2618,7 @@ function CalendarConnectionCard({ pf, sp }) {
       {!loadingConn && conectado && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, background: C.w06, border: `1px solid ${C.gold}30`, borderRadius: 8, padding: "12px 14px" }}>
           <div style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txt }}>🟢 Google Calendar conectado</div>
+          <button onClick={handleConnect} disabled={connecting} style={{ background: C.gold, color: "#0D0D0D", border: "none", borderRadius: 6, padding: "6px 10px", cursor: "pointer" }}>Reautorizar Google Calendar</button>
           <button onClick={handleDisconnect} disabled={disconnecting} style={{ background: "transparent", border: `1px solid ${C.brd}`, borderRadius: 6, padding: "6px 12px", fontFamily: "'DM Sans'", fontSize: 12, color: C.txM, cursor: "pointer" }}>
             {disconnecting ? "Desconectando..." : "Desconectar"}
           </button>

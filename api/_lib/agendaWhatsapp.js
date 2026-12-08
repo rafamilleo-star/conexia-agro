@@ -10,6 +10,7 @@
 
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://goopogicgwqqovmphqrj.supabase.co';
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
+import { writeGoogleEvent } from './googleCalendarWrite.js';
 const TZ = 'America/Sao_Paulo';
 
 async function sbAgenda(path, opts = {}) {
@@ -184,13 +185,24 @@ export function parseCompromisso(texto) {
 }
 
 // Grava o compromisso como tarefa na aba Agenda e devolve um resumo para o WhatsApp.
-export async function registrarCompromisso({ userId, texto }) {
+export async function registrarCompromisso({ userId, texto, fallbackDate = null }) {
   const c = parseCompromisso(texto);
   if (!c) return null;
-  await sbAgenda('tasks_agenda', {
+  if (!c.prazo && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate || '')) c.prazo = fallbackDate;
+  const rows = await sbAgenda('tasks_agenda', {
     method: 'POST',
     body: JSON.stringify({ user_id: userId, titulo: c.titulo, prazo: c.prazo, status: 'pendente', origem: 'whatsapp' }),
   });
-  const quando = c.prazo ? formatData(c.prazo) : 'sem data';
-  return { ...c, resumo: `✅ Anotado na sua agenda: *${c.titulo}* (${quando}).` };
+  const when = c.prazo ? formatData(c.prazo) : 'sem data';
+  let resumo = `✅ Anotado na sua agenda CONEXIA: *${c.titulo}* (${when}).`;
+  if (c.prazo && c.horario && rows?.[0]?.id) {
+    const result = await writeGoogleEvent({ userId, task: rows[0], title: c.titulo, date: c.prazo, time: c.horario });
+    if (result.ok) resumo += '\n📆 Também salvo no Google Calendar.';
+    else resumo += result.reason === 'reautorizar'
+      ? '\n⚠️ Reautorize o Google Calendar no Perfil para liberar a gravação.'
+      : '\n⚠️ Salvo no CONEXIA, mas ainda não confirmado no Google Calendar.';
+  } else if (c.prazo && !c.horario) {
+    resumo += '\nInforme também o horário para salvar no Google Calendar.';
+  }
+  return { ...c, resumo };
 }

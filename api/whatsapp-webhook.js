@@ -1882,7 +1882,7 @@ export async function executeIntent(intentData, { userIdProfile, contacts, numbe
     );
     if (!match) {
       // Compromisso com pessoa fora da rede: anota na agenda e pergunta se deve cadastrar a pessoa.
-      const anotado = await registrarCompromisso({ userId: userIdProfile, texto: text }).catch((e) => {
+      const anotado = await registrarCompromisso({ userId: userIdProfile, texto: text, fallbackDate: intentData.next_action_date }).catch((e) => {
         console.error('[whatsapp-webhook] falha ao anotar compromisso:', e.message);
         return null;
       });
@@ -1911,7 +1911,12 @@ export async function executeIntent(intentData, { userIdProfile, contacts, numbe
     const prazo = intentData.next_action_date
       ? ` até *${new Date(intentData.next_action_date + 'T00:00:00').toLocaleDateString('pt-BR')}*`
       : '';
-    await sendReply(number, `🗓️ Anotado! Próxima ação com *${match.name}*: ${intentData.next_action}${prazo}.${intentData.next_action_date ? '\n\nTe aviso por aqui quando chegar o dia.' : ''}`);
+let googleInfo = '';
+if (/(agend|marc|reuni|encontro|visita|compromisso)/i.test(text) && /\b([01]?\d|2[0-3])(?::|h)[0-5]\d?\b/i.test(text)) {
+  const calendarTask = await registrarCompromisso({ userId: userIdProfile, texto: text, fallbackDate: intentData.next_action_date }).catch(() => null);
+  googleInfo = calendarTask ? `\n\n${calendarTask.resumo}` : '';
+}
+await sendReply(number, `🗓️ Anotado! Próxima ação com *${match.name}*: ${intentData.next_action}${prazo}.${intentData.next_action_date ? '\n\nTe aviso por aqui quando chegar o dia.' : ''}${googleInfo}`);
     await setFocusContact(userIdProfile, match.id);
     return;
   }
