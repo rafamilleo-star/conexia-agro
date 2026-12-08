@@ -1,0 +1,367 @@
+
+name: CONEXIA - Follow-up Inteligente de Reunioes
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/conexia-followup-reunioes.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: conexia-followup-reunioes
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+
+    steps:
+      - name: Checkout do repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Backup antes da alteracao
+        shell: bash
+        run: |
+          set -euo pipefail
+          git push origin "HEAD:refs/heads/backup/followup-${GITHUB_SHA:0:12}"
+
+      - name: Aplicar alteracao controlada
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import textwrap
+
+          cron_path = Path('api/whatsapp-reminder-cron.js')
+          webhook_path = Path('api/whatsapp-webhook.js')
+
+          cron = cron_path.read_text(encoding='utf-8')
+          webhook = webhook_path.read_text(encoding='utf-8')
+
+          anchor_cron = """      const atrasada = contato.next_action_date < hojeISO;
+                const dataFormatada = new Date(contato.next_action_date + 'T00:00:00').toLocaleDateString('pt-BR');
+                const texto = atrasada
+                  ? `⏰ Lembrete atrasado: *${contato.next_action}* com *${contato.name}* (era pra ${dataFormatada}).`
+                  : `⏰ Lembrete de hoje: *${contato.next_action}* com *${contato.name}*.`;"""
+
+          replacement_cron = """      const atrasada = contato.next_action_date < hojeISO;
+                const dataFormatada = new Date(contato.next_action_date + 'T00:00:00').toLocaleDateString('pt-BR');
+                const ehEncontro = /\\b(reuni[aã]o|visita|encontro|conversa|almo[cç]o|call|videoconfer[eê]ncia)\\b/i.test(contato.next_action);
+                const pedeConfirmacao = atrasada && ehEncontro;
+
+                if (pedeConfirmacao) {
+                  const abertas = await sb(`whatsapp_pending_actions?user_id=eq.${contato.user_id}&expires_at=gt.${new Date().toISOString()}&select=intent&limit=1`);
+                  if (abertas?.length) {
+                    continue;
+                  }
+                }
+
+                const texto = pedeConfirmacao
+                  ? `📋 Você tinha *${contato.next_action}* com *${contato.name}* em ${dataFormatada}.\\n\\n*Aconteceu?* Responda *SIM*, *ADIADA* ou *CANCELADA*. Assim posso registrar a interação, os encaminhamentos ou atualizar o compromisso.`
+                  : atrasada
+                    ? `⏰ Lembrete atrasado: *${contato.next_action}* com *${contato.name}* (era pra ${dataFormatada}).`
+                    : `⏰ Lembrete de hoje: *${contato.next_action}* com *${contato.name}*.`;"""
+
+          anchor_after = """      state.enviados++;
+                await sb(`contacts?id=eq.${contato.id}`, {
+                  method: 'PATCH',
+                  body: JSON.stringify({ next_action_reminded_at: new Date().toISOString() }),
+                });"""
+
+          replacement_after = """      state.enviados++;
+                if (pedeConfirmacao) {
+                  await sb('whatsapp_pending_actions', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      user_id: contato.user_id,
+                      intent: 'meeting_followup',
+                      data: {
+                        contact_id: contato.id,
+                        contact_name: contato.name,
+                        event_title: contato.next_action,
+                        event_date: contato.next_action_date,
+                        stage: 'question',
+                      },
+                      expires_at: new Date(Date.now() + 72 * 3600000).toISOString(),
+                    }),
+                  }).catch(e => console.error('[meeting_followup] pendência:', e.message));
+                }
+                await sb(`contacts?id=eq.${contato.id}`, {
+                  method: 'PATCH',
+                  body: JSON.stringify({ next_action_reminded_at: new Date().toISOString() }),
+                });"""
+
+          def normalize_indent(value):
+              lines = value.split('\n')
+              return '\n'.join(
+                  [lines[0]] +
+                  [
+                      ('      ' + line[16:])
+                      if line.startswith('                ')
+                      else line
+                      for line in lines[1:]
+                  ]
+              )
+
+          anchor_cron = normalize_indent(anchor_cron)
+          replacement_cron = normalize_indent(replacement_cron)
+          anchor_after = normalize_indent(anchor_after)
+          replacement_after = normalize_indent(replacement_after)
+
+          if cron.count("intent: 'meeting_followup'") == 0:
+              if cron.count(anchor_cron) != 1 or cron.count(anchor_after) != 1:
+                  raise SystemExit('Estrutura do cron mudou; nenhuma alteracao aplicada')
+              cron = cron.replace(anchor_cron, replacement_cron, 1)
+              cron = cron.replace(anchor_after, replacement_after, 1)
+
+          anchor_webhook = """  // 2.5b Pendência de parabéns (aniversário de hoje): "sim" registra a conversa, "não" só fecha."""
+
+          insert_webhook = r"""
+          // CONEXIA: acompanhamento de compromissos vencidos.
+          // Nunca presume que uma reuniao aconteceu.
+          if (pending?.intent === 'meeting_followup') {
+            const d = pending.data || {};
+            const answer = String(text || '').trim();
+            const norm = answer.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const cid = d.contact_id;
+
+            const rows = await sb(
+              `contacts?id=eq.${cid}&user_id=eq.${userIdProfile}&select=id,name,next_action,next_action_date&limit=1`
+            );
+            const contato = rows?.[0];
+
+            if (!contato) {
+              await clearPendingAction(userIdProfile);
+              await sendReply(number, 'Não encontrei esse contato na sua rede. Nenhum registro foi alterado.');
+              return;
+            }
+
+            const sameTask =
+              contato.next_action === d.event_title &&
+              contato.next_action_date === d.event_date;
+
+            if (d.stage === 'question') {
+              if (/^(sim|s|aconteceu|realizada|realizado|foi)\b/.test(norm)) {
+                await setPendingAction(userIdProfile, 'meeting_followup', {
+                  ...d, stage: 'notes'
+                });
+                await sendReply(number,
+                  `Ótimo. O que foi discutido com *${contato.name}*? Pode contar decisões, outros participantes e próximos passos. Se preferir, responda *SEM DETALHES*.`
+                );
+                return;
+              }
+
+              if (/^(adiada|adiado|remarcada|remarcado|nao aconteceu|nao ocorreu)\b/.test(norm)) {
+                await setPendingAction(userIdProfile, 'meeting_followup', {
+                  ...d, stage: 'new_date'
+                });
+                await sendReply(number,
+                  'Para qual data foi remarcada? Responda *DD/MM/AAAA*.'
+                );
+                return;
+              }
+
+              if (/^(cancelada|cancelado|cancelar)\b/.test(norm)) {
+                if (!sameTask) {
+                  await clearPendingAction(userIdProfile);
+                  await sendReply(number,
+                    'Esse compromisso já foi alterado no aplicativo. Não modifiquei os dados.'
+                  );
+                  return;
+                }
+
+                await sb(`contacts?id=eq.${cid}&user_id=eq.${userIdProfile}`, {
+                  method: 'PATCH',
+                  body: JSON.stringify({
+                    next_action: null,
+                    next_action_date: null,
+                    next_action_reminded_at: null
+                  }),
+                });
+
+                await clearPendingAction(userIdProfile);
+                await sendReply(number,
+                  '✅ Compromisso cancelado e pendência encerrada. Não registrei interação.'
+                );
+                return;
+              }
+
+              await sendReply(number,
+                'A reunião aconteceu? Responda *SIM*, *ADIADA* ou *CANCELADA*.'
+              );
+              return;
+            }
+
+            if (d.stage === 'new_date') {
+              const m = answer.match(/^([0-3]\d)\/([01]\d)\/(20\d{2})$/);
+              const iso = m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+              const date = iso ? new Date(`${iso}T12:00:00Z`) : null;
+
+              if (
+                !date ||
+                date.toISOString().slice(0, 10) !== iso ||
+                iso < new Date().toLocaleDateString('en-CA', {
+                  timeZone: 'America/Sao_Paulo'
+                })
+              ) {
+                await sendReply(number,
+                  'Informe uma data válida, de hoje em diante, no formato *DD/MM/AAAA*.'
+                );
+                return;
+              }
+
+              if (!sameTask) {
+                await clearPendingAction(userIdProfile);
+                await sendReply(number,
+                  'A ação original já mudou no aplicativo; não sobrescrevi a nova data.'
+                );
+                return;
+              }
+
+              await sb(`contacts?id=eq.${cid}&user_id=eq.${userIdProfile}`, {
+                method: 'PATCH',
+                body: JSON.stringify({
+                  next_action_date: iso,
+                  next_action_reminded_at: null
+                }),
+              });
+
+              await clearPendingAction(userIdProfile);
+              await sendReply(number,
+                `✅ Reagendado para *${answer}*. A nova data está salva na sua rede CONÉXIA.`
+              );
+              return;
+            }
+
+            if (d.stage === 'notes') {
+              if (/^(cancelar|voltar)\b/.test(norm)) {
+                await clearPendingAction(userIdProfile);
+                await sendReply(number,
+                  'Combinado. Não registrei a interação.'
+                );
+                return;
+              }
+
+              const semDetalhes = /^(sem detalhes|nada a acrescentar)$/.test(norm);
+              const note = semDetalhes ? '' : answer.slice(0, 4000);
+
+              if (!note && !semDetalhes) {
+                await sendReply(number,
+                  'Conte brevemente o que aconteceu ou responda *SEM DETALHES*.'
+                );
+                return;
+              }
+
+              const description =
+                `${d.event_title} (${d.event_date})` +
+                (note ? ` — ${note}` : ' — realização confirmada pelo usuário');
+
+              await sb('interactions', {
+                method: 'POST',
+                body: JSON.stringify({
+                  user_id: userIdProfile,
+                  contact_id: cid,
+                  type: 'reuniao',
+                  description,
+                  sentiment: 'neutro',
+                  value_generated: false
+                }),
+              });
+
+              if (sameTask) {
+                await sb(`contacts?id=eq.${cid}&user_id=eq.${userIdProfile}`, {
+                  method: 'PATCH',
+                  body: JSON.stringify({
+                    last_interaction_at: new Date().toISOString(),
+                    next_action: null,
+                    next_action_date: null,
+                    next_action_reminded_at: null
+                  }),
+                });
+              } else {
+                await sb(`contacts?id=eq.${cid}&user_id=eq.${userIdProfile}`, {
+                  method: 'PATCH',
+                  body: JSON.stringify({
+                    last_interaction_at: new Date().toISOString()
+                  }),
+                });
+              }
+
+              await clearPendingAction(userIdProfile);
+              await setFocusContact(userIdProfile, cid);
+              await sendReply(number,
+                `✅ Interação com *${contato.name}* registrada. Se quiser criar uma próxima ação ou vincular outros participantes, me diga os nomes e os encaminhamentos.`
+              );
+              return;
+            }
+          }
+
+          """
+
+          if "pending?.intent === 'meeting_followup'" not in webhook:
+              if webhook.count(anchor_webhook) != 1:
+                  raise SystemExit('Estrutura do webhook mudou; nenhuma alteracao aplicada')
+              webhook = webhook.replace(
+                  anchor_webhook,
+                  insert_webhook + anchor_webhook,
+                  1
+              )
+
+          anchor_expiry = "body: JSON.stringify({ user_id: userId, intent, data: data || {} }),"
+          replacement_expiry = "body: JSON.stringify({ user_id: userId, intent, data: data || {}, ...(intent === 'meeting_followup' ? { expires_at: new Date(Date.now() + 72 * 3600000).toISOString() } : {}) }),"
+
+          if anchor_expiry in webhook:
+              if webhook.count(anchor_expiry) != 1:
+                  raise SystemExit('Estrutura das pendencias mudou')
+              webhook = webhook.replace(
+                  anchor_expiry,
+                  replacement_expiry,
+                  1
+              )
+
+          assert "intent: 'meeting_followup'" in cron
+          assert "pending?.intent === 'meeting_followup'" in webhook
+
+          cron_path.write_text(cron, encoding='utf-8')
+          webhook_path.write_text(webhook, encoding='utf-8')
+
+          print('Follow-up de reunioes atualizado.')
+          PYCODE
+
+          node --check api/whatsapp-reminder-cron.js
+          node --check api/whatsapp-webhook.js
+          git diff --check
+
+      - name: Instalar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Validar build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Publicar apenas se validado
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add api/whatsapp-reminder-cron.js api/whatsapp-webhook.js
+
+          if git diff --cached --quiet; then
+            echo "Nenhuma alteracao adicional necessaria"
+            exit 0
+          fi
+
+          git commit -m "feat: Danna follow-up de reuniao apos lembrete vencido"
+          git push origin HEAD:main
