@@ -10,7 +10,7 @@ import { verifyOAuthState } from '../_lib/relationshipAssistant/oauthState.js';
 import { supabaseRest as sb } from '../_lib/relationshipAssistant/notificationLog.js';
 
 // Pra onde volta depois do consentimento — a mesma origem do app.
-const APP_URL = 'https://conexia-agro-chi.vercel.app';
+const APP_URL = 'https://www.iagrosolucoes.com';
 
 export default async function handler(req, res) {
   const { code, state, error: googleError } = req.query || {};
