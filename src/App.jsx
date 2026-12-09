@@ -4098,7 +4098,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         contacts={cts}
         interactions={its}
         isPro={isPro}
-        hasVoiceAccess={LIVE_VOICE_ENABLE && hasVoiceAccess}
+        {LIVE_VOICE_ENABLE && hasVoiceAccess ?(
         whatsappEnabled={hasWhatsappAccess && Boolean(profile?.whatsapp)}
         onLogout={onReset}
         showMetrics={isMetricsAdmin}
