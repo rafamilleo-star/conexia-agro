@@ -27,6 +27,18 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/como-melhorar-seu-networking.html",
+      "destination": "/networking-profissional.html",
+      "permanent": true
+    },
+    {
+      "source": "/ia-e-networking.html",
+      "destination": "/assistente-networking-whatsapp.html",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!assets/|api/|icons/|sw\\.js$|manifest\\.webmanifest$).*)",
