@@ -4073,7 +4073,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
     />
   </section>
 )}
-      </div>
+     {isMetricsAdmin && <SearchConsolePanel/>}  </div>
     );
   };
 
