@@ -25,7 +25,7 @@ import iconeDark from "./assets/brand/conexia_icone_fundo-escuro.svg";
 import iconeTransp from "./assets/brand/conexia_icone_transparente.svg";
 import logoTexto from "./assets/brand/conexia_logo_texto-dourado_fundo-transparente.webp";
 
-
+const LIVE_VOICE_ENABLED = false;
 /* ─── Logo Components ─────────────────────────────────── */
 // Ícone isolado (para splash, headers, favicons)
 const ConexiaIcon = ({ size = 64, dark = true, style = {} }) => (
@@ -3022,8 +3022,7 @@ function CRM({ profile, assessment, onReset, user, onProfileUpdate }) {
   };
   const canPickVoiceEngine = ADMIN_EMAILS.includes(user?.email);
 
-  const isConexiaLab = Boolean(user?.id) && hasVoiceAccess && (
-    dannaPref === "on" ||
+const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess && (    dannaPref === "on" ||
     (dannaPref !== "off" && user?.id === CONEXIA_LAB_USER_ID)
   );
 
@@ -4049,7 +4048,31 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
             )}
           </>
         )}
-        {isMetricsAdmin && <SearchConsolePanel />}
+{isMetricsAdmin && (
+  <section style={{ marginTop: 28, marginBottom: 28 }}>
+    <h2 style={{
+      color: C.txt,
+      fontSize: 22,
+      fontWeight: 700,
+      marginBottom: 12
+    }}>
+      💰 Viabilidade Financeira do CONÉXIA
+    </h2>
+
+    <iframe
+      title="Painel Financeiro CONÉXIA"
+      src="/conexia_metricas_financeiras.html"
+      loading="lazy"
+      style={{
+        width: "100%",
+        height: "1600px",
+        border: "none",
+        borderRadius: 16,
+        background: "#f4f7f5"
+      }}
+    />
+  </section>
+)}
       </div>
     );
   };
@@ -4075,7 +4098,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         contacts={cts}
         interactions={its}
         isPro={isPro}
-        hasVoiceAccess={hasVoiceAccess}
+        hasVoiceAccess={LIVE_VOICE_ENABLE && hasVoiceAccess}
         whatsappEnabled={hasWhatsappAccess && Boolean(profile?.whatsapp)}
         onLogout={onReset}
         showMetrics={isMetricsAdmin}
@@ -4199,7 +4222,7 @@ if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
 
 
         {/* Danna (beta): convite opt-in para a conversa por voz (somente pagantes). */}
-        {hasVoiceAccess ? (
+        {LIVE_VOICE_ENABLE && hasVoiceAccess ? (
         <div
           onClick={openDannaConversation}
           style={{ cursor: "pointer", background: `linear-gradient(135deg, ${C.gold}18, ${C.gold}06)`, border: `1px solid ${C.gL}`, borderRadius: 14, padding: "16px 20px", marginBottom: 14, display: "flex", alignItems: "center", gap: 14 }}
@@ -4233,7 +4256,7 @@ if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
           </div>
           <span style={{ fontSize: 16, color: C.txM, flexShrink: 0 }}>→</span>
         </a>
-        )}
+        ))}
 
 
         {/* Removido: "{pf.emoji} {pf.name}" ocupava a posição mais nobre da
