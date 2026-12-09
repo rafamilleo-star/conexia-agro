@@ -4222,7 +4222,7 @@ if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
 
 
         {/* Danna (beta): convite opt-in para a conversa por voz (somente pagantes). */}
-        {LIVE_VOICE_ENABLE && hasVoiceAccess ? (
+        {LIVE_VOICE_ENABLED && (hasVoiceAccess ? (
         <div
           onClick={openDannaConversation}
           style={{ cursor: "pointer", background: `linear-gradient(135deg, ${C.gold}18, ${C.gold}06)`, border: `1px solid ${C.gL}`, borderRadius: 14, padding: "16px 20px", marginBottom: 14, display: "flex", alignItems: "center", gap: 14 }}
