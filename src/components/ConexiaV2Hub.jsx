@@ -15,7 +15,6 @@ const GOLD_BORDER = `1px solid ${C.gL}`;
 const TOOLS = [
   { id: 'pessoas', name: 'Pessoas', Icon: Users },
   { id: 'teia', name: 'Teia', Icon: Target },
-  { id: 'danna', name: 'Danna', Icon: Brain },
   { id: 'whatsapp', name: 'WhatsApp', Icon: MessageCircle },
   { id: 'diagnostico', name: 'Diagnóstico', Icon: CheckCircle2 },
   { id: 'insights', name: 'Insights', Icon: Sparkles },
