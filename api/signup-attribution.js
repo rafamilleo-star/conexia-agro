@@ -155,6 +155,12 @@ export default async function handler(req, res) {
         : {})
     });
   } catch (e) {
-    return response(res, 500, { error: "Falha ao montar os dados de origem." });
+    const msg = String(e?.message || "");
+    console.error("[signup-attribution]", msg);
+    // A lista de contas vem do Auth do Supabase; quando ela falha, o painel diz isso em vez de um erro genérico.
+    const error = msg.startsWith("AUTH_USERS_FAILED_")
+      ? "O Supabase não conseguiu listar as contas (erro " + msg.slice(18) + "), então a origem dos cadastros não pôde ser montada."
+      : "Falha ao montar os dados de origem.";
+    return response(res, 500, { error });
   }
 }
