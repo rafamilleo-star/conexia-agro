@@ -485,7 +485,10 @@ function Onboard({ onDone, initialKey = "", authEmail = "", authName = "" }) {
   const [voucher, setVoucher] = useState(initialKey || "");
   const recognitionRef = useRef(null);
   const processingRef = useRef(false);
-
+  const questionIndexRef = useRef(0);
+  const processAnswerRef = useRef(null);
+  const beginListeningRef = useRef(null);
+  const speechTokenRef = useRef(0);
   const [form, setForm] = useState({
     name: initialName,
     email: authEmail || "",
@@ -845,28 +848,37 @@ Responda SOMENTE JSON válido:
   };
 
   const advanceAfterAcceptedAnswer = (reply) => {
-    setHeard("");
-    setTextAnswer("");
-    setUseText(false);
-    setError("");
+  setHeard("");
+  setTextAnswer("");
+  setUseText(false);
+  setError("");
 
-    if (questionIndex >= questions.length - 1) {
-      setPhase("review");
-      speak(
-        `${reply ? `${reply} ` : ""}Pronto. Eu organizei o essencial. Confere se está tudo certo.`
-      );
-      return;
-    }
+  const current = questionIndexRef.current;
 
-    const next = questionIndex + 1;
-    setQuestionIndex(next);
-
+  if (current >= questions.length - 1) {
+    setPhase("review");
     speak(
-      reply || "Entendi.",
-      () => setTimeout(() => speak(questions[next].prompt, beginListening), 60)
+      ${reply ? `${reply} ` : ""}Pronto. Eu organizei o essencial. Confere se está tudo certo.
     );
-  };
+    return;
+  }
 
+  const next = current + 1;
+  questionIndexRef.current = next;
+  setQuestionIndex(next);
+
+  speak(
+    reply || "Entendi.",
+    () => {
+      setTimeout(() => {
+        speak(
+          questions[next].prompt,
+          () => beginListeningRef.current?.()
+        );
+      }, 60);
+    }
+  );
+};
   const processAnswer = async (value) => {
     const clean = String(value || "").trim();
     if (!clean || !currentQuestion || processingRef.current) return;
@@ -923,92 +935,114 @@ Responda SOMENTE JSON válido:
   };
 
   const beginListening = () => {
-    if (processingRef.current) return;
+  if (processingRef.current) return;
 
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      setUseText(true);
-      setError("Seu navegador não liberou reconhecimento de voz. Você pode responder por texto.");
-      return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    setUseText(true);
+    setError("Seu navegador não liberou reconhecimento de voz. Você pode responder por texto.");
+    return;
+  }
+
+  setError("");
+  setHeard("");
+  setTextAnswer("");
+
+  const rec = new SR();
+  recognitionRef.current = rec;
+  rec.lang = "pt-BR";
+  rec.interimResults = true;
+  rec.continuous = false;
+
+  rec.onstart = () => setListening(true);
+
+  rec.onresult = (event) => {
+    if (recognitionRef.current !== rec) return;
+
+    let finalText = "";
+    let interim = "";
+
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const t = event.results[i][0]?.transcript || "";
+      if (event.results[i].isFinal) finalText += `${t} `;
+      else interim += `${t} `;
     }
 
-    setError("");
-    setHeard("");
-    setTextAnswer("");
+    const value = (finalText || interim).trim();
+    setHeard(value);
 
-    const rec = new SR();
-    recognitionRef.current = rec;
-    rec.lang = "pt-BR";
-    rec.interimResults = true;
-    rec.continuous = false;
+    if (finalText.trim()) {
+      const finalValue = finalText.trim();
+      setTextAnswer(finalValue);
 
-    rec.onstart = () => setListening(true);
-
-    rec.onresult = (event) => {
-      let finalText = "";
-      let interim = "";
-
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const t = event.results[i][0]?.transcript || "";
-        if (event.results[i].isFinal) finalText += `${t} `;
-        else interim += `${t} `;
-      }
-
-      const value = (finalText || interim).trim();
-      setHeard(value);
-
-      if (finalText.trim()) {
-        const finalValue = finalText.trim();
-        setTextAnswer(finalValue);
-        setTimeout(() => processAnswer(finalValue), 40);
-      }
-    };
-
-    rec.onerror = (e) => {
       recognitionRef.current = null;
-      setListening(false);
-      if (e?.error !== "aborted" && e?.error !== "no-speech") {
-        setError("Não entendi bem. Você pode tentar de novo ou responder por texto.");
-      }
-    };
+      try { rec.stop(); } catch {}
 
-    rec.onend = () => {
-      recognitionRef.current = null;
-      setListening(false);
-    };
-
-    try {
-      rec.start();
-    } catch {
-      setUseText(true);
-      setError("Não consegui abrir o microfone. Responda por texto.");
+      setTimeout(() => {
+        processAnswerRef.current?.(finalValue);
+      }, 40);
     }
   };
 
-  const askCurrentQuestion = () => {
-    if (!currentQuestion || processingAnswer) return;
-    speak(currentQuestion.prompt, beginListening);
+  rec.onerror = (e) => {
+    if (recognitionRef.current !== rec) return;
+
+    recognitionRef.current = null;
+    setListening(false);
+
+    if (e?.error !== "aborted" && e?.error !== "no-speech") {
+      setError("Não entendi bem. Você pode tentar de novo ou responder por texto.");
+    }
   };
 
+  rec.onend = () => {
+    if (recognitionRef.current === rec) {
+      recognitionRef.current = null;
+    }
+    setListening(false);
+  };
+
+  try {
+    rec.start();
+  } catch {
+    recognitionRef.current = null;
+    setUseText(true);
+    setError("Não consegui abrir o microfone. Responda por texto.");
+  }
+};
+  processAnswerRef.current = processAnswer;
+beginListeningRef.current = beginListening;
+
+const askCurrentQuestion = () => {
+  if (!currentQuestion || processingAnswer) return;
+  speak(currentQuestion.prompt, () => {
+    beginListeningRef.current?.();
+  });
+};
   const startInterview = () => {
-    setPhase("interview");
-    setQuestionIndex(0);
-    setError("");
-    setUseText(false);
+  const startInterview = () => {
+  questionIndexRef.current = 0;
 
-    const intro =
-      firstNameForVoice
-        ? `${firstNameForVoice}, eu sou a Danna, a voz do CONÉXIA. Vou te fazer algumas perguntas rápidas e organizar tudo para você.`
-        : "Eu sou a Danna, a voz do CONÉXIA. Vou te fazer algumas perguntas rápidas e organizar tudo para você.";
+  setPhase("interview");
+  setQuestionIndex(0);
+  setError("");
+  setUseText(false);
 
-    setTimeout(() => {
-      speak(
-        intro,
-        () => speak(questions[0].prompt, beginListening)
-      );
-    }, 120);
-  };
+  const intro =
+    firstNameForVoice
+      ? ${firstNameForVoice}, eu sou a Danna, a voz do CONÉXIA. Vou te fazer algumas perguntas rápidas e organizar tudo para você.
+      : "Eu sou a Danna, a voz do CONÉXIA. Vou te fazer algumas perguntas rápidas e organizar tudo para você.";
 
+  setTimeout(() => {
+    speak(
+      intro,
+      () => speak(
+        questions[0].prompt,
+        () => beginListeningRef.current?.()
+      )
+    );
+  }, 120);
+};
   const submitTypedAnswer = () => {
     const value = String(textAnswer || heard || "").trim();
     if (!value) {
