@@ -1,5 +1,6 @@
 // Cadastros por origem e custo por cadastro (somente para o admin das métricas).
 // GET  /api/signup-attribution?mes=AAAA-MM  -> cadastros do mês por canal, palavra-chave e primeira página
+// GET  /api/signup-attribution?detalhe=1    -> também o canal de cada conta real e o gasto salvo de cada mês
 // POST /api/signup-attribution {mes, valor} -> grava o gasto do mês no Google Ads, digitado pelo admin
 //
 // A origem vem dos dados da conta (user_metadata.origem), gravados no cadastro a partir de /origem.js.
@@ -146,7 +147,12 @@ export default async function handler(req, res) {
       primeiraMarcacao,
       porCanal: lista(porCanal, "canal"),
       porPalavra: lista(porPalavra, "palavra"),
-      porPagina: lista(porPagina, "pagina")
+      porPagina: lista(porPagina, "pagina"),
+      // Com ?detalhe=1: o canal de cada conta real (só id e canal) e o gasto salvo por mês,
+      // para o painel de viabilidade filtrar por origem.
+      ...(String(req.query?.detalhe || "") === "1"
+        ? { canalPorUsuario: reais.map(u => ({ id: u.id, canal: canal(u?.user_metadata?.origem) })), gastoPorMes }
+        : {})
     });
   } catch (e) {
     return response(res, 500, { error: "Falha ao montar os dados de origem." });

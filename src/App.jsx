@@ -5,6 +5,7 @@ import ConexiaV2Hub from './components/ConexiaV2Hub';
 import ConexiaMarketing from './components/ConexiaMarketing';
 import SearchConsolePanel from './components/SearchConsolePanel';
 import SignupAttributionPanel from './components/SignupAttributionPanel';
+import FinancialViabilityPanel from './components/FinancialViabilityPanel';
 import ConexiaLabHome from './components/ConexiaLabHome';
 import ConexiaCircleNetwork from "./components/ConexiaCircleNetwork";
 import ContactCircleField from "./components/ContactCircleField";
@@ -4205,31 +4206,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
             )}
           </>
         )}
-{isMetricsAdmin && (
-  <section style={{ marginTop: 28, marginBottom: 28 }}>
-    <h2 style={{
-      color: C.txt,
-      fontSize: 22,
-      fontWeight: 700,
-      marginBottom: 12
-    }}>
-      💰 Viabilidade Financeira do CONÉXIA
-    </h2>
-
-    {(metrics || metricsErr) && <iframe
-      title="Painel Financeiro CONÉXIA"
-      src={`/conexia_metricas_financeiras.html${metrics ? `?cadastros=${metrics.totalReal}&pagantes=${metrics.payingReal}&pro=${metrics.proConcedido}` : ""}`}
-      loading="lazy"
-      style={{
-        width: "100%",
-        height: "2200px",
-        border: "none",
-        borderRadius: 16,
-        background: "#f4f7f5"
-      }}
-    />}
-  </section>
-)}
+     {isMetricsAdmin && <FinancialViabilityPanel testerEmails={ADMIN_EMAILS}/>}
      {isMetricsAdmin && <SignupAttributionPanel/>}
      {isMetricsAdmin && <SearchConsolePanel/>}  </div>
     );
