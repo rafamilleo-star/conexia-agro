@@ -1,65 +1,280 @@
 import React, { useState } from 'react';
-import {
-  ArrowRight, ArrowUpRight, Brain, CalendarDays, CheckCircle2, ChevronDown,
-  ChevronLeft, ChevronRight, CheckCircle2 as ClipboardCheck, CalendarDays as Clock3, Target as Compass, HelpCircle,
-  CheckCircle2 as ListChecks, Menu, MessageCircle, MessageCircle as MessagesSquare, Brain as Mic2, Network, Plus,
-  Search, ShieldCheck, Sparkles, Target, Users as UserRound, Users as UserRoundPlus, Users, X,
-} from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Brain, CheckCircle2, Menu, MessageCircle, Network, X } from 'lucide-react';
 import logo from '../assets/brand/conexia_logo_texto-dourado_fundo-transparente.webp';
 import './ConexiaMarketing.css';
-import ConexiaWhatsAppShowcase from './ConexiaWhatsAppShowcase.jsx';
 
-// Mostras editoriais sem dados pessoais. O conteúdo segue a navegação e os recursos reais.
-// Os quadros de demonstração NÃO são capturas autenticadas e não substituem as telas do produto.
-const MODULES = [
-  {id:'cadastro',label:'Cadastro',Icon:UserRoundPlus,kicker:'O SEU PONTO DE PARTIDA',title:'Primeiro, o CONÉXIA entende você.',value:'Seu relacionamento com a rede começa com o seu próprio contexto.',description:'Conheça seu perfil, registre seu momento profissional e os objetivos que importam. O cadastro inicial aceita informações por texto ou voz e prepara uma experiência mais relevante.',differential:'Não é simplesmente criar uma conta: é construir o contexto para decisões relacionais mais conscientes.',example:'Você informa que quer fortalecer sua rede profissional. O CONÉXIA passa a considerar esse objetivo ao estruturar sua jornada.'},
-  {id:'rede',label:'Minha rede',Icon:Users,kicker:'AS PESSOAS TÊM CONTEXTO',title:'Sua rede não é uma planilha de nomes.',value:'Cada pessoa faz parte de uma história — e essa história merece ser lembrada.',description:'Organize pessoas, empresas, cargos, informações relevantes e os registros de relacionamento em um só lugar. Encontre contatos e recupere o contexto necessário para uma conversa melhor.',differential:'A Rede conecta informações e interações para você compreender o relacionamento, não apenas armazenar um telefone.',example:'Antes de retomar contato com um parceiro, consulte o contexto e o último registro. A conversa começa com memória, não do zero.'},
-  {id:'teia',label:'Teia',Icon:Network,kicker:'ENXERGUE SUA REDE',title:'A sua Teia mostra uma rede em movimento.',value:'Visualize conexões e explore seus círculos sem perder a visão do conjunto.',description:'A Teia reúne visualmente seus contatos e permite navegar por círculos e subcírculos, como pessoal e profissional. Explore a rede inteira ou aprofunde um grupo para encontrar conexões relevantes.',differential:'Os círculos são filtros da mesma Teia — não listas separadas. Você explora grupos e abre os contatos a partir da visualização.',example:'Você quer rever suas relações profissionais: escolha o círculo correspondente e explore as pessoas daquela parte da sua rede.'},
-  {id:'whatsapp',label:'WhatsApp',Icon:MessageCircle,kicker:'O JEITO MAIS FÁCIL DE COMEÇAR',title:'Seu CONÉXIA também funciona na conversa que você já conhece.',value:'Você manda uma mensagem. O CONÉXIA ajuda a cuidar do que vem depois.',description:'Pelo WhatsApp, você cadastra pessoas, encaminha contatos, envia prints, conta reuniões por áudio, recupera o histórico, consulta tarefas e recebe análises. Com autorização, eventos do Google Calendar também ajudam a dar contexto aos encontros. Prints exigem PRO; os demais recursos dependem do acesso da conta.',differential:'O valor está na resposta: nomes, últimos assuntos, pendências e sugestões concretas, quando essas informações existem no histórico. O WhatsApp facilita o registro; o aplicativo aprofunda a visão. A integração Google Calendar lê eventos autorizados e não cria eventos automaticamente.',example:'Pergunte: “O que ficou combinado com a Lívia?”. Em uma demonstração fictícia, o CONÉXIA recupera a conversa sobre treinamentos, a proposta pendente e sugere como retomar o assunto. Ou encaminhe um print para conferir dados e cadastrar após sua confirmação.'},
-  {id:'danna',label:'Danna',Icon:Brain,kicker:'SUA IA RELACIONAL',title:'Uma assistente que conhece o contexto que você registrou.',value:'Prepare uma conversa com o que já sabe sobre a pessoa.',description:'A Danna apoia análises, recomendações e a preparação de conversas usando o contexto disponível na plataforma. A experiência por voz depende das permissões da conta.',differential:'Ela se conecta à jornada relacional e pode considerar as informações registradas sobre sua rede, em vez de responder apenas a perguntas isoladas.',example:'Antes de uma conversa importante, você consulta a Danna para organizar o contexto e pensar em uma abordagem relevante.'},
-  {id:'interacoes',label:'Interações',Icon:MessagesSquare,kicker:'A HISTÓRIA NÃO SE PERDE',title:'Boas conversas não deveriam desaparecer.',value:'Transforme conversas e encontros em memória relacional.',description:'Registre interações relevantes para manter o histórico e o contexto de cada pessoa. Com os registros, você acompanha a continuidade dos relacionamentos e pode se preparar melhor para um novo contato.',differential:'Interações não são apenas notas soltas: passam a fazer parte do contexto daquela conexão no CONÉXIA.',example:'Depois de uma reunião, registre o assunto discutido. Na próxima conversa, o histórico ajuda você a retomar o tema.'},
-  {id:'agenda',label:'Agenda',Icon:CalendarDays,kicker:'INTENÇÃO EM MOVIMENTO',title:'O próximo contato também precisa acontecer.',value:'Tire o relacionamento do campo da intenção.',description:'Crie tarefas, defina prazos, acompanhe o andamento e conclua ações. Lembretes podem ser ativados onde houver suporte e permissão para notificações.',differential:'A Agenda complementa a inteligência relacional com uma rotina de execução — para que boas intenções não fiquem esquecidas.',example:'Defina a tarefa “retomar conversa com parceiro” para a semana e acompanhe sua conclusão.'},
-  {id:'diagnostico',label:'Diagnóstico',Icon:ClipboardCheck,kicker:'CONHEÇA SEU PERFIL',title:'Entenda como você constrói relacionamentos.',value:'Autoconhecimento para agir com mais intenção.',description:'O diagnóstico relacional reúne perguntas estruturadas para revelar um perfil e observar dimensões do seu comportamento relacional. As orientações ajudam a reconhecer pontos fortes e oportunidades de evolução.',differential:'Seu plano não precisa começar com conselhos iguais aos de todo mundo: parte de uma leitura do seu perfil.',example:'Você identifica a consistência como uma dimensão a desenvolver e passa a priorizar uma rotina de contato.'},
-  {id:'insights',label:'Insights',Icon:Sparkles,kicker:'DO CONTEXTO À CLAREZA',title:'Informação é útil quando ajuda a decidir.',value:'Explore interpretações e recomendações para sua rede.',description:'Os Insights apresentam análises e próximos passos apoiados nas informações disponíveis sobre contatos e interações. O nível de acesso varia conforme o plano contratado.',differential:'Ajuda você a escolher quem procurar e por onde começar, a partir das informações disponíveis.',example:'Ao consultar seus insights, você encontra uma sugestão para retomar uma relação importante com pouco contato recente.'},
-  {id:'plano',label:'Meu plano',Icon:ListChecks,kicker:'EVOLUÇÃO CONTÍNUA',title:'Faça do networking um hábito, não uma emergência.',value:'Quatro semanas de práticas para cuidar melhor da sua rede.',description:'Seu plano de ativação organiza práticas em quatro semanas: conhecer a rede, retomar relações, gerar valor e criar consistência. O acesso às etapas varia de acordo com o plano.',differential:'Une diagnóstico e execução em uma sequência de ações possíveis, sem transformar cada relacionamento em uma cobrança.',example:'Na primeira semana, você identifica seus contatos estratégicos; depois, retoma conexões e acompanha sua evolução.'},
-  {id:'home',label:'Sua atenção hoje',Icon:Target,kicker:'A HOME DO CONÉXIA',title:'Abra o aplicativo. Saiba por onde começar.',value:'Uma pessoa que merece atenção e uma sugestão do que fazer.',description:'A Home reúne a principal prioridade sustentada pelos dados disponíveis, até duas sugestões adicionais e os atalhos para as ferramentas do CONÉXIA. Quando não há dados suficientes, ela orienta o próximo passo possível.',differential:'Em vez de começar por dezenas de gráficos, a experiência convida você a agir com contexto.',example:'Ao entrar, você entende quem pode merecer sua atenção hoje e escolhe entre preparar uma conversa ou registrar uma interação.'},
+// Landing pública da CONÉXIA, dez/2026: "influência sem autoridade".
+// Sem telas fictícias nem conversas ilustrativas. Todo texto de perfil abaixo
+// é o mesmo que o app entrega (PROFILES em src/App.jsx).
+
+// Liga a menção à Danna no WhatsApp na página inteira.
+// Deixe false até testar que o canal oficial da Meta está respondendo.
+const WHATSAPP_NA_LANDING = false;
+
+const ROLES = [
+  { title: 'Agrônomo de revenda e cooperativa', line: 'A recomendação é sua. A decisão é do produtor.' },
+  { title: 'Consultor independente', line: 'Ninguém assina contrato com a sua confiança. Você renova a cada safra.' },
+  { title: 'Representante técnico de vendas', line: 'A carteira acompanha quem confia em você, não o mapa da empresa.' },
+  { title: 'Pesquisador', line: 'O dado está certo. Falta o mercado ouvir.' },
+  { title: 'Gerente de território', line: 'O time, a revenda e o parceiro não são seus. O resultado é.' },
 ];
 
-const TOOLS=[['Pessoas',Users],['Teia',Network],['Danna',Brain],['WhatsApp',MessageCircle],['Diagnóstico',ClipboardCheck],['Insights',Sparkles],['Meu plano',ListChecks],['Agenda',CalendarDays],['Meu perfil',UserRound]];
-function Ghost({width='80%',height=8,style={}}){return <span aria-hidden="true" className="cx-ghost" style={{width,height,...style}}/>}
-function PhoneContent({id}){
-  if(id==='home') return <><div className="cx-micro-kicker">SUA ATENÇÃO HOJE</div><div className="cx-phone-card cx-phone-priority"><span className="cx-micro-kicker">PRIORIDADE DO MOMENTO</span><h4>Uma conexão merece sua atenção</h4><p>Consulte o contexto registrado para compreender o próximo movimento.</p><div className="cx-phone-buttons"><span>✦ Preparar</span><span>◉ Registrar</span></div></div><strong className="cx-phone-section">Suas ferramentas</strong><div className="cx-tools-grid">{TOOLS.map(([t,Icon])=><div key={t}><Icon size={17}/><span>{t}</span></div>)}</div></>;
-  if(id==='cadastro')return <><div className="cx-micro-kicker">BEM-VINDO AO CONÉXIA</div><h4>Vamos conhecer seu momento?</h4><p>Sua história ajuda o CONÉXIA a fazer sentido para você.</p>{['Como podemos te chamar?','Qual sua atuação profissional?','O que deseja desenvolver?'].map((t,i)=><div className="cx-field" key={t}><span>{t}</span><Ghost width={i===1?'56%':'70%'} height={7}/></div>)}<div className="cx-phone-buttons"><span>Continuar <ArrowRight size={13}/></span><span><Mic2 size={13}/> Usar voz</span></div></>;
-  if(id==='rede')return <><div className="cx-micro-kicker">MINHA REDE</div><h4>Suas pessoas</h4><div className="cx-search"><Search size={13}/> Buscar pessoa ou empresa</div><div className="cx-toggle"><b>Pessoas</b><span>Teia</span></div>{['Contato estratégico','Parceiro profissional','Conexão importante'].map((x,i)=><div className="cx-contact" key={x}><span className="cx-avatar">{['C','P','R'][i]}</span><div><strong>{x}</strong><small>{['Relacionamento profissional','Contexto registrado','Histórico disponível'][i]}</small></div><ChevronRight size={15}/></div>)}<div className="cx-phone-buttons"><span><Plus size={13}/> Nova pessoa</span></div></>;
-  if(id==='teia')return <><div className="cx-micro-kicker">TEIA VIVA</div><h4>Sua rede está em movimento</h4><p>Pessoas, presença, contexto e movimento.</p><div className="cx-toggle"><b>Toda a rede</b><span>Profissional</span><span>Pessoal</span></div><div className="cx-teia-shape"><svg viewBox="0 0 250 244" role="img" aria-label="Representação editorial dos anéis e da malha da Teia existente"><g fill="none" stroke="#7b6741"><circle cx="125" cy="120" r="25" strokeDasharray="2 5" opacity=".55"/><circle cx="125" cy="120" r="50" strokeDasharray="2 7" opacity=".65"/><circle cx="125" cy="120" r="77" strokeDasharray="2 8" opacity=".6"/><circle cx="125" cy="120" r="106" opacity=".25"/></g><path d="M125 120 L164 79 L193 137 L121 210 L65 165 L74 80 L143 46 L218 101 L177 193 L92 195 L38 122 L108 26" fill="none" stroke="#c6a254" strokeWidth="1" opacity=".33"/><g stroke="#b28e50" strokeWidth=".7" opacity=".4"><path d="M164 79L65 165 M193 137L74 80 M121 210L143 46 M218 101L92 195 M177 193L108 26 M38 122L193 137 M74 80L177 193"/></g>{[[164,79],[193,137],[121,210],[65,165],[74,80],[143,46],[218,101],[177,193],[92,195],[38,122],[108,26]].map(([x,y],i)=><g key={i}><circle cx={x} cy={y} r={i%3===0?7:5} fill={i%4===0?'#5f8765':'#b89a57'} stroke="#241e16" strokeWidth="2"/></g>)}<circle cx="125" cy="120" r="19" fill="#C9A84C" opacity=".25"/><circle cx="125" cy="120" r="9" fill="#e6c879"/></svg></div><p>Explore os círculos e abra uma conexão.</p></>;
-  if(id==='whatsapp')return <><div className="cx-micro-kicker">CANAL CONÉXIA</div><h4>CONÉXIA no WhatsApp</h4><p>Assistente disponível para contas habilitadas.</p><div className="cx-chat-window"><div className="cx-chat-line incoming">Como posso ajudar sua jornada relacional?</div><div className="cx-chat-line outgoing">Quero organizar meu próximo contato.</div><div className="cx-chat-line incoming">Consulte suas prioridades e o contexto disponível da sua rede.</div></div><div className="cx-phone-buttons"><span><MessageCircle size={13}/> Abrir canal</span></div><small className="cx-demo-disclaimer">Conversa ilustrativa — não é uma resposta real do bot.</small></>;
-  if(id==='danna')return <><div className="cx-micro-kicker">INTELIGÊNCIA RELACIONAL</div><h4>Converse com a Danna</h4><p>Informação com contexto para decisões mais conscientes.</p><div className="cx-danna-glow"><Brain size={54} strokeWidth={1.2}/></div><div className="cx-ai-bubble">Como posso preparar uma conversa importante?</div><div className="cx-ai-answer">Comece pelo contexto dessa relação e pelo objetivo que deseja alcançar.</div><div className="cx-phone-buttons"><span><Sparkles size={13}/> Explorar insights</span></div><small className="cx-demo-disclaimer">Exemplo ilustrativo de orientação.</small></>;
-  if(id==='interacoes')return <><div className="cx-micro-kicker">MEMÓRIA RELACIONAL</div><h4>Registrar interação</h4><p>Uma conversa pode fazer diferença no próximo encontro.</p>{['Pessoa relacionada','Tipo de interação','Contexto da conversa','Próximo movimento'].map((x,i)=><div className="cx-field" key={x}><span>{x}</span><Ghost width={['68%','46%','85%','70%'][i]}/></div>)}<div className="cx-phone-buttons"><span><CheckCircle2 size={13}/> Salvar interação</span></div></>;
-  if(id==='agenda')return <><div className="cx-micro-kicker">ORGANIZE SEU DIA</div><h4>Agenda</h4><p>Tarefas e ações para acompanhar.</p><div className="cx-toggle"><b>Abertas</b><span>Feitas</span><span>Todas</span></div>{['Retomar conversa relevante','Preparar próximo encontro','Revisar conexões da semana'].map((x,i)=><div className="cx-task" key={x}><span className="cx-task-check"/><div><strong>{x}</strong><small>{i===0?'Pendente':'Acompanhe o andamento'}</small></div></div>)}<div className="cx-phone-buttons"><span><Plus size={13}/> Nova tarefa</span></div></>;
-  if(id==='diagnostico')return <><div className="cx-micro-kicker">SEU PERFIL RELACIONAL</div><h4>Diagnóstico relacional</h4><p>Conheça forças e oportunidades de evolução.</p><div className="cx-profile-symbol"><Compass size={42}/></div><div className="cx-dims">{['Intenção estratégica','Escuta relacional','Presença','Reciprocidade','Consistência','Confiança'].map((t,i)=><div className="cx-dim" key={t}><span>{t}</span><div className="cx-dim-track"><i style={{width:`${[66,82,60,73,50,79][i]}%`}}/></div></div>)}</div><small className="cx-demo-disclaimer">Valores fictícios apenas para apresentação.</small></>;
-  if(id==='insights')return <><div className="cx-micro-kicker">INTELIGÊNCIA IA</div><h4>Insights da sua rede</h4><p>Contexto para orientar os próximos passos.</p>{[['Estado do relacionamento','Observe o histórico e a continuidade.'],['Pontos de atenção','Identifique o que merece atenção.'],['Próximo movimento','Prepare uma ação com propósito.']].map(([title,txt],i)=><div className="cx-insight" key={title}><span>{['◈','◇','✦'][i]}</span><div><strong>{title}</strong><small>{txt}</small></div></div>)}<small className="cx-demo-disclaimer">Exemplos, sem resultados calculados.</small></>;
-  if(id==='plano')return <><div className="cx-micro-kicker">PLANO DE ATIVAÇÃO</div><h4>Meu plano de 4 semanas</h4><p>Networking também se desenvolve com prática.</p>{[['01','Mapear contatos'],['02','Reativar relações'],['03','Gerar valor'],['04','Criar consistência']].map(([num,txt],i)=><div className="cx-plan-row" key={num}><span>{num}</span><div><strong>{txt}</strong><small>{i===0?'Primeiros passos':'Acompanhe seu desenvolvimento'}</small></div><ChevronRight size={14}/></div>)}<div className="cx-phone-buttons"><span>Ver meu plano <ArrowRight size={13}/></span></div></>;
-  return null;
+const PROFILES = [
+  { name: 'O Estrategista', tagline: 'Você joga xadrez relacional.' },
+  { name: 'O Influenciador', tagline: 'Onde você está, as coisas acontecem.' },
+  { name: 'O Conector', tagline: 'Você tece redes vivas.' },
+  { name: 'O Técnico Invisível', tagline: 'Competente demais para ser ignorado. Mas é o que acontece.' },
+  { name: 'O Relacional Intuitivo', tagline: 'Você sente as pessoas. Falta transformar em sistema.' },
+  { name: 'O Ativador Intermitente', tagline: 'Quando ativa, é poderoso. O problema é que nem sempre ativa.' },
+  { name: 'O Construtor de Confiança', tagline: 'Você constrói devagar, mas o que constrói não cai.' },
+  { name: 'O Explorador de Rede', tagline: 'Você está no começo. E isso é vantagem.' },
+];
+
+const EXEMPLO = {
+  name: 'O Técnico Invisível',
+  desc: 'Competência inquestionável. Mas a sua rede não sabe, porque você não aparece. Confiança alta, presença baixa.',
+  strengths: ['Competência reconhecida por quem convive', 'Autenticidade', 'Relações profundas'],
+  risks: ['Invisibilidade profissional', 'Perde oportunidades'],
+  actions: ['Participe de 1 evento do setor nos próximos 30 dias.', 'Publique 1 conteúdo técnico no LinkedIn esta semana.', 'Peça a 3 pessoas: me indica para uma conversa importante.'],
+};
+
+const DIMENSOES = ['Intenção estratégica', 'Escuta relacional', 'Presença de mercado', 'Reciprocidade ativa', 'Ritual de consistência', 'Confiança autêntica'];
+
+const SEMANAS = [
+  ['01', 'Mapear', 'Quem decide o seu resultado e onde cada relação está hoje.'],
+  ['02', 'Reativar', 'As relações que pararam no meio do caminho.'],
+  ['03', 'Gerar valor', 'Dar antes de pedir, com algo que a pessoa usa.'],
+  ['04', 'Criar consistência', 'Uma rotina que continua quando a safra aperta.'],
+];
+
+const GRATIS = [
+  'Diagnóstico completo e o seu perfil relacional',
+  'As três primeiras ações do seu perfil',
+  'Semana 1 do plano',
+  'Até 5 pessoas na sua rede',
+  ...(WHATSAPP_NA_LANDING ? ['Danna no WhatsApp: 10 dias de teste'] : []),
+];
+
+const PRO = [
+  'Semanas 2 a 4 do plano',
+  'Pessoas ilimitadas na sua rede',
+  'Relatório completo do seu perfil em PDF',
+  'Briefing antes de cada contato importante',
+  'Metas de 90 dias para o seu perfil',
+  ...(WHATSAPP_NA_LANDING ? ['Danna no WhatsApp, sem limite'] : []),
+];
+
+const NODES = [
+  ['O produtor', 160, 38], ['A revenda', 272, 98], ['A cooperativa', 272, 222],
+  ['O consultor', 160, 282], ['A pesquisa', 48, 222], ['O time de campo', 48, 98],
+];
+
+function Roda() {
+  return (
+    <figure className="cx-roda">
+      <svg viewBox="0 0 320 320" role="img" aria-label="Você no centro, cercado por produtor, revenda, cooperativa, consultor, pesquisa e time de campo">
+        <circle cx="160" cy="160" r="122" fill="none" stroke="#5c4a2c" strokeDasharray="2 7" />
+        <circle cx="160" cy="160" r="72" fill="none" stroke="#3d3322" strokeDasharray="2 6" />
+        {NODES.map(([, x, y]) => <line key={l${x}${y}} x1="160" y1="160" x2={x} y2={y} stroke="#c9a84c" strokeOpacity=".28" strokeDasharray="3 5" />)}
+        {NODES.map(([label, x, y]) => (
+          <g key={label}>
+            <circle cx={x} cy={y} r="7" fill="#b89a57" stroke="#1d1912" strokeWidth="3" />
+            <text x={x} y={y + (y > 160 ? 24 : -15)} textAnchor="middle" fill="#d9ccb3" fontSize="11.5" fontFamily="DM Sans, Arial, sans-serif">{label}</text>
+          </g>
+        ))}
+        <circle cx="160" cy="160" r="30" fill="#c9a84c" fillOpacity=".16" />
+        <circle cx="160" cy="160" r="17" fill="#e6c879" />
+        <text x="160" y="164" textAnchor="middle" fill="#17120a" fontSize="11" fontWeight="800" fontFamily="DM Sans, Arial, sans-serif">Você</text>
+      </svg>
+      <figcaption>Nenhum deles responde a você. <em>Todos decidem o seu resultado.</em></figcaption>
+    </figure>
+  );
 }
-function Phone({id,label}){return <div className="cx-phone-wrap"><div className="cx-phone" aria-label={`Apresentação editorial do módulo ${label} em moldura de iPhone 18 Pro Max`}><div className="cx-phone-bezel"><div className="cx-island"/><div className="cx-phone-status"><span>9:41</span><span>●●● ▰</span></div><div className="cx-phone-app"><div className="cx-app-head"><span className="cx-app-mark">CONÉXIA</span><HelpCircle size={15}/></div><div className="cx-phone-scroller"><PhoneContent id={id}/></div><div className="cx-phone-homebar"/></div></div></div><small className="cx-phone-note">Prévia editorial baseada nos recursos reais · não é captura autenticada</small></div>}
-export default function ConexiaMarketing({onSignup,onLogin}){
-  const [menuOpen,setMenuOpen]=useState(false);
-  const [topic,setTopic]=useState('home');
-  const [helpOpen,setHelpOpen]=useState(false);
-  const jump=(id)=>{setMenuOpen(false);document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'});};
+
+export default function ConexiaMarketing({ onSignup, onLogin }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const jump = (id) => { setMenuOpen(false); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const nav = [['como-funciona', 'Como funciona'], ['perfis', 'Os 8 perfis'], ['planos', 'Planos'], ['quem-criou', 'Quem criou']];
+
   return <div className="cx-public">
-    <a className="cx-skip" href="#produto">Ir para o conteúdo</a>
-    <header className="cx-header"><a href="#inicio" aria-label="CONÉXIA — início"><img src={logo} alt="CONÉXIA — Inteligência Relacional"/></a><nav className={menuOpen?'cx-nav cx-nav-open':'cx-nav'} aria-label="Navegação principal"><a href="#produto" onClick={()=>setMenuOpen(false)}>Produto</a><a href="#ferramentas" onClick={()=>setMenuOpen(false)}>Ferramentas</a><a href="#quem-somos" onClick={()=>setMenuOpen(false)}>Quem somos</a><a href="#conteudos" onClick={()=>setMenuOpen(false)}>Conteúdos</a><button type="button" onClick={onLogin}>Entrar</button></nav><div className="cx-head-actions"><button className="cx-btn cx-btn-compact" onClick={onSignup}>Começar <ArrowRight size={16}/></button><button className="cx-menu-toggle" onClick={()=>setMenuOpen(x=>!x)} aria-label={menuOpen?'Fechar menu':'Abrir menu'} aria-expanded={menuOpen}>{menuOpen?<X/>:<Menu/>}</button></div></header>
-    <main id="inicio"><section className="cx-hero" id="produto"><div className="cx-container cx-hero-layout"><div className="cx-hero-copy"><div className="cx-eyebrow"><span className="cx-gold-dot"/> INTELIGÊNCIA RELACIONAL</div><h1>Conheça mais pessoas. <em>Não perca o fio das conversas.</em></h1><p>Conheceu alguém? Compartilhe o contato ou o print. Saiu de uma reunião? Mande um áudio. Precisa retomar uma conversa? Pergunte o que ficou combinado e receba as informações que você já registrou — tudo pelo WhatsApp.</p><div className="cx-actions"><button className="cx-btn" onClick={onSignup}>Começar gratuitamente <ArrowRight size={17}/></button><button className="cx-btn cx-btn-ghost" onClick={()=>jump('whatsapp-demo')}>Ver como funciona no WhatsApp <ArrowUpRight size={17}/></button></div><div className="cx-proof"><span><CheckCircle2 size={15}/> Texto, áudio e prints</span><span><CheckCircle2 size={15}/> Histórico e tarefas</span><span><CheckCircle2 size={15}/> Google Calendar conectado</span></div></div><div className="cx-hero-phone"><Phone id="whatsapp" label="WhatsApp"/></div></div></section>
-    <section className="cx-positioning" aria-labelledby="cx-positioning-title"><div className="cx-container"><div className="cxwa-overline">POR QUE O CONÉXIA EXISTE</div><h2 id="cx-positioning-title">Você conhece alguém, troca contato, conversa. <em>E depois?</em></h2><p>Reuniões, eventos, indicações, amigos, parceiros. Quanto mais pessoas você conhece, mais difícil fica lembrar de cada história e manter contato. O CONÉXIA ajuda você a guardar essas informações e continuar de onde a última conversa parou.</p><div className="cx-positioning-points"><div><strong>Conheça</strong><span>Inclua novas pessoas na sua rede.</span></div><div><strong>Lembre</strong><span>Recupere assuntos e compromissos.</span></div><div><strong>Mantenha contato</strong><span>Saiba o que ficou combinado e o que fazer depois.</span></div></div></div></section>
-    <ConexiaWhatsAppShowcase onSignup={onSignup}/>
-    <section className="cx-intro-section" id="ferramentas"><div className="cx-container"><div className="cx-eyebrow">CONHEÇA O PRODUTO</div><h2>Tudo o que você precisa para <em>cuidar da sua rede.</em></h2><p>Comece pelo WhatsApp e descubra como as outras ferramentas ajudam você a conhecer, lembrar e acompanhar as pessoas da sua rede. Explore cada recurso e veja um exemplo de uso.</p><div className="cx-jump-nav" aria-label="Ir para a ferramenta">{MODULES.map(m=><a key={m.id} href={`#recurso-${m.id}`}>{m.label}</a>)}</div></div></section>
-    {MODULES.map((m,i)=>{const Icon=m.Icon;return <section key={m.id} id={`recurso-${m.id}`} className={`cx-module-section ${i%2?'cx-alternate':''}`}><div className="cx-container"><div className="cx-module-grid"><div className="cx-module-visual"><div className="cx-section-number">{String(i+1).padStart(2,'0')} / {String(MODULES.length).padStart(2,'0')}</div><Phone id={m.id} label={m.label}/></div><div className="cx-module-copy"><div className="cx-feature-label"><Icon size={17}/>{m.kicker}</div><h2>{m.title}</h2><p className="cx-module-lead">{m.value}</p><p className="cx-module-description">{m.description}</p><div className="cx-difference"><span><Sparkles size={15}/> O QUE TORNA ESPECIAL NO CONÉXIA</span><p>{m.differential}</p></div><button className="cx-inline-link" onClick={onSignup}>Experimente no CONÉXIA <ArrowUpRight size={17}/></button></div></div><div className="cx-example"><div className="cx-example-head"><span className="cx-example-tag"><Target size={15}/> NA PRÁTICA</span><strong>Imagine esta situação:</strong></div><p>{m.example}</p></div></div></section>})}
-    <section className="cx-help-section" id="ajuda"><div className="cx-container cx-help-layout"><div><div className="cx-eyebrow">AJUDA NO CONTEXTO</div><h2>Uma dúvida? <em>A explicação deve apontar o caminho.</em></h2><p>Nosso objetivo é que a lâmpada mostre o controle certo na própria tela — não um texto genérico longe da ação.</p><button className="cx-btn cx-btn-ghost" onClick={()=>setHelpOpen(true)}>Ver como seria a ajuda <ArrowRight size={17}/></button></div><div className="cx-help-panel"><div className="cx-help-panel-top"><HelpCircle size={22}/> AJUDA CONÉXIA</div><strong>O que você quer conhecer?</strong><div className="cx-help-picks">{['Sua atenção hoje','Danna','WhatsApp','Teia'].map(t=><button key={t} type="button" className={topic===t?'active':''} onClick={()=>setTopic(t)}>{t}</button>)}</div><p>{topic==='home'?'Selecione uma ferramenta para explorar um exemplo da orientação.':`A ajuda de ${topic} deve destacar os controles disponíveis na própria tela.`}</p></div></div></section>
-    <section className="cx-about" id="quem-somos"><div className="cx-container cx-about-grid"><div><div className="cx-eyebrow">QUEM SOMOS</div><h2>Tecnologia para apoiar <em>relações humanas.</em></h2></div><div><p>O CONÉXIA nasceu da ideia de que conexões profissionais não devem depender apenas da memória ou de encontros ocasionais. Nossa proposta é colocar inteligência relacional a serviço de relações mais conscientes, relevantes e consistentes.</p><p>Não substituímos confiança, interesse ou reciprocidade. Criamos ferramentas para que você tenha mais contexto e clareza ao cultivar sua rede.</p></div></div></section>
-    <section className="cx-content-section" id="conteudos"><div className="cx-container"><div className="cx-eyebrow">CONTEÚDO PARA EVOLUIR</div><h2>Conhecimento que fortalece <em>conexões.</em></h2><div className="cx-content-grid"><a href="/inteligencia-relacional.html"><Brain size={27}/><h3>O que é inteligência relacional?</h3><p>Entenda o conceito e como aplicá-lo na carreira.</p><span>Leia o conteúdo <ArrowUpRight size={15}/></span></a><a href="/assistente-networking-whatsapp.html"><MessageCircle size={27}/><h3>IA e networking pelo WhatsApp</h3><p>Como usar texto, áudios, prints e histórico para cuidar das suas conexões.</p><span>Veja os exemplos <ArrowUpRight size={15}/></span></a><a href="/networking-profissional.html"><Network size={27}/><h3>Como melhorar seu networking?</h3><p>Um caminho prático para desenvolver relações profissionais.</p><span>Leia o conteúdo <ArrowUpRight size={15}/></span></a></div></div></section>
-    <section className="cx-closing"><div className="cx-container"><div className="cx-eyebrow">SEU PRÓXIMO MOVIMENTO</div><h2>Sua rede já tem valor.<br/><em>Comece a cultivá-lo.</em></h2><p>Comece pelo cadastro e veja como fica mais fácil lembrar das pessoas e acompanhar as conversas.</p><button className="cx-btn" onClick={onSignup}>Criar minha conta <ArrowRight size={17}/></button><button className="cx-btn cx-btn-ghost" onClick={onLogin}>Já tenho conta</button></div></section></main>
-    <footer className="cx-footer"><div className="cx-container"><img src={logo} alt="CONÉXIA"/><span>© {new Date().getFullYear()} CONÉXIA · Inteligência Relacional</span><div><a href="#ferramentas">Ferramentas</a><a href="#quem-somos">Quem somos</a><a href="#conteudos">Conteúdos</a></div></div></footer>
-    {helpOpen&&<div className="cx-modal" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setHelpOpen(false)}}><div role="dialog" aria-modal="true" aria-labelledby="cx-help-title" className="cx-modal-card"><button aria-label="Fechar" onClick={()=>setHelpOpen(false)} className="cx-modal-close"><X size={22}/></button><div className="cx-eyebrow">EXEMPLO DE ORIENTAÇÃO</div><h3 id="cx-help-title">A ajuda precisa falar da tela real.</h3><p>Ao tocar na lâmpada dentro do aplicativo, a orientação ideal destaca o controle disponível e explica a próxima ação com clareza.</p><div className="cx-help-demo"><Target size={23}/><div><strong>Exemplo: Sua atenção hoje</strong><span>Confira a conexão indicada, entenda a recomendação e toque em Preparar ou Registrar.</span></div></div><button className="cx-btn" onClick={()=>setHelpOpen(false)}>Entendi <CheckCircle2 size={16}/></button><small>Esta é uma proposta visual. O destaque contextual dentro do aplicativo não foi implementado por esta página.</small></div></div>}
+    <a className="cx-skip" href="#inicio">Ir para o conteúdo</a>
+
+    <header className="cx-header">
+      <a href="#inicio" aria-label="CONÉXIA, início"><img src={logo} alt="CONÉXIA" /></a>
+      <nav className={menuOpen ? 'cx-nav cx-nav-open' : 'cx-nav'} aria-label="Navegação principal">
+        {nav.map(([id, label]) => <a key={id} href={#${id}} onClick={() => setMenuOpen(false)}>{label}</a>)}
+        <button type="button" onClick={onLogin}>Entrar</button>
+      </nav>
+      <div className="cx-head-actions">
+        <button className="cx-btn cx-btn-compact" onClick={onSignup}>Começar <ArrowRight size={16} /></button>
+        <button className="cx-menu-toggle" onClick={() => setMenuOpen(x => !x)} aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'} aria-expanded={menuOpen}>{menuOpen ? <X /> : <Menu />}</button>
+      </div>
+    </header>
+
+    <main id="inicio">
+      <section className="cx-hero">
+        <div className="cx-container cx-hero-layout">
+          <div className="cx-hero-copy">
+            <div className="cx-eyebrow"><span className="cx-gold-dot" /> INFLUÊNCIA SEM AUTORIDADE</div>
+            <h1>No campo, quase ninguém responde a você. <em>E o seu resultado depende de todos eles.</em></h1>
+            <p>A CONÉXIA é inteligência relacional para quem precisa influenciar sem autoridade. Descubra como você constrói confiança, pratique com um plano de 4 semanas e {WHATSAPP_NA_LANDING ? 'conte com uma assistente no WhatsApp que lembra de cada conversa por você.' : 'guarde a memória de cada relação para nunca recomeçar do zero.'}</p>
+            <div className="cx-actions">
+              <button className="cx-btn" onClick={onSignup}>Descobrir meu perfil relacional <ArrowRight size={17} /></button>
+              <button className="cx-btn cx-btn-ghost" onClick={() => jump('como-funciona')}>Ver como funciona <ArrowUpRight size={17} /></button>
+            </div>
+            <p className="cx-micro">Grátis. Você cria a conta e responde 18 perguntas em menos de 10 minutos.</p>
+          </div>
+          <div className="cx-hero-visual"><Roda /></div>
+        </div>
+      </section>
+
+      <section className="cx-why" aria-labelledby="cx-why-title">
+        <div className="cx-container cx-narrow">
+          <div className="cx-eyebrow">POR QUE A CONÉXIA EXISTE</div>
+          <h2 id="cx-why-title">No agro, quase nada se decide <em>por hierarquia.</em></h2>
+          <p>O agrônomo não manda no produtor. O consultor não manda na revenda. O técnico não manda na cooperativa. O que move cada decisão é confiança acumulada, uma conversa de cada vez. E quase sempre é isso que separa quem é ouvido de quem é só mais um.</p>
+          <p className="cx-why-turn">A CONÉXIA transforma esse saber invisível em método.</p>
+          <div className="cx-trio">
+            <div><strong>Descobrir</strong><span>O seu jeito de influenciar, entre 8 perfis relacionais.</span></div>
+            <div><strong>Praticar</strong><span>Um plano de 4 semanas para agir com intenção.</span></div>
+            <div><strong>Lembrar</strong><span>A memória de cada relação, para nunca recomeçar do zero.</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section className="cx-who" id="para-quem">
+        <div className="cx-container">
+          <div className="cx-eyebrow">PARA QUEM É</div>
+          <h2>Para quem trabalha no meio <em>de gente que decide.</em></h2>
+          <p className="cx-lead">Se o seu resultado depende de pessoas que não respondem a você, a CONÉXIA foi feita para o seu dia.</p>
+          <div className="cx-roles">
+            {ROLES.map(r => <div className="cx-role" key={r.title}><strong>{r.title}</strong><span>{r.line}</span></div>)}
+          </div>
+          <p className="cx-note">O agro é o primeiro território, não a cerca. A mesma lógica vale para qualquer pessoa cujo trabalho depende de quem não responde a ela.</p>
+        </div>
+      </section>
+
+      <section className="cx-how" id="como-funciona">
+        <div className="cx-container">
+          <div className="cx-eyebrow">COMO FUNCIONA</div>
+          <h2>Três passos. <em>Nenhum depende de cargo.</em></h2>
+          <div className="cx-steps">
+            <article className="cx-step">
+              <span className="cx-step-num">01</span>
+              <h3>Descubra o seu perfil</h3>
+              <p>18 perguntas sobre seis dimensões da forma como você se relaciona. Em menos de 10 minutos, você recebe o seu perfil entre 8, com forças, riscos e três ações para começar.</p>
+              <div className="cx-tags">{DIMENSOES.map(d => <span key={d}>{d}</span>)}</div>
+              <small className="cx-free">Grátis</small>
+            </article>
+            <article className="cx-step">
+              <span className="cx-step-num">02</span>
+              <h3>Pratique por 4 semanas</h3>
+              <p>O seu perfil vira um plano. Uma semana de cada vez, com ações pequenas e concretas.</p>
+              <ol className="cx-weeks">{SEMANAS.map(([n, t, d]) => <li key={n}><b>{n}</b><div><strong>{t}</strong><span>{d}</span></div></li>)}</ol>
+              <small className="cx-free">A semana 1 é grátis</small>
+            </article>
+            <article className="cx-step">
+              <span className="cx-step-num">03</span>
+              <h3>Nunca recomece do zero</h3>
+              <p>Cada pessoa, cada conversa e cada combinado ficam registrados. Antes do próximo encontro, você sabe onde parou e o que ficou pendente.</p>
+              {WHATSAPP_NA_LANDING && <p className="cx-step-extra"><MessageCircle size={16} /> No PRO, a Danna, sua assistente no WhatsApp, recebe áudio, texto e print e lembra por você.</p>}
+              <div className="cx-step-icons"><span><Network size={16} /> Sua rede</span><span><Brain size={16} /> Briefing antes do contato</span></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section className="cx-profiles" id="perfis">
+        <div className="cx-container">
+          <div className="cx-eyebrow">OS 8 PERFIS RELACIONAIS</div>
+          <h2>Oito jeitos de construir confiança. <em>Qual é o seu?</em></h2>
+          <p className="cx-lead">Nenhum perfil é melhor que outro. Cada um tem uma força que já funciona e um risco que custa caro quando ninguém aponta.</p>
+          <div className="cx-profile-grid">
+            {PROFILES.map((p, i) => <div className={cx-profile ${p.name === EXEMPLO.name ? 'cx-profile-on' : ''}} key={p.name}><b>{String(i + 1).padStart(2, '0')}</b><strong>{p.name}</strong><span>{p.tagline}</span></div>)}
+          </div>
+
+          <div className="cx-sample">
+            <div className="cx-sample-head">
+              <div className="cx-eyebrow">UM PERFIL POR DENTRO</div>
+              <h3>{EXEMPLO.name}</h3>
+              <p>{EXEMPLO.desc}</p>
+              <small>Este é o texto que a CONÉXIA entrega a quem recebe esse perfil.</small>
+            </div>
+            <div className="cx-sample-cols">
+              <div><span>Forças</span><ul>{EXEMPLO.strengths.map(s => <li key={s}>{s}</li>)}</ul></div>
+              <div><span>Riscos</span><ul>{EXEMPLO.risks.map(s => <li key={s}>{s}</li>)}</ul></div>
+              <div><span>Primeiras ações</span><ul>{EXEMPLO.actions.map(s => <li key={s}>{s}</li>)}</ul></div>
+            </div>
+          </div>
+          <div className="cx-center"><button className="cx-btn" onClick={onSignup}>Descobrir o meu <ArrowRight size={17} /></button></div>
+        </div>
+      </section>
+
+      <section className="cx-plans" id="planos">
+        <div className="cx-container">
+          <div className="cx-eyebrow">GRÁTIS E PRO</div>
+          <h2>Comece grátis. <em>Continue quando fizer sentido.</em></h2>
+          <p className="cx-lead">O PRO não é mais ferramenta. É a continuação do seu perfil: as semanas 2 a 4 do plano e tudo o que ajuda você a praticar.</p>
+          <div className="cx-plan-grid">
+            <div className="cx-plan">
+              <span className="cx-plan-name">Grátis</span>
+              <div className="cx-price">R$ 0</div>
+              <ul>{GRATIS.map(f => <li key={f}><CheckCircle2 size={15} />{f}</li>)}</ul>
+              <button className="cx-btn cx-btn-ghost" onClick={onSignup}>Descobrir meu perfil</button>
+            </div>
+            <div className="cx-plan cx-plan-pro">
+              <span className="cx-plan-name">PRO</span>
+              <div className="cx-price">R$ 39,90<small>/mês</small></div>
+              <div className="cx-price-alt">ou R$ 399 por ano</div>
+              <ul>{PRO.map(f => <li key={f}><CheckCircle2 size={15} />{f}</li>)}</ul>
+              <button className="cx-btn" onClick={onSignup}>Começar pelo diagnóstico</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="cx-founder" id="quem-criou">
+        <div className="cx-container cx-founder-grid">
+          <div>
+            <div className="cx-eyebrow">QUEM CRIOU</div>
+            <h2>Nasceu no campo, <em>antes de virar produto.</em></h2>
+          </div>
+          <div>
+            <p>A CONÉXIA nasceu do livro <strong>"Networking, além do cafezinho"</strong>, de Rafael Milléo. Engenheiro agrônomo com MBA em marketing, ele passou a carreira entre o campo e o mercado e liderou equipes de agrônomos que viviam o mesmo desafio: ser ouvido por quem não precisava ouvir.</p>
+            <p>O diagnóstico, os 8 perfis e o plano de 4 semanas organizam o que funciona nesse dia a dia. Não substituem confiança, interesse ou reciprocidade. Ajudam você a praticar com mais clareza.</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="cx-content-section" id="conteudos">
+        <div className="cx-container">
+          <div className="cx-eyebrow">PARA LER COM CALMA</div>
+          <h2>Conteúdos sobre <em>influência e relações.</em></h2>
+          <div className="cx-content-grid">
+            <a href="/inteligencia-relacional.html"><Brain size={26} /><h3>O que é inteligência relacional?</h3><p>O conceito e como ele aparece na carreira.</p><span>Ler <ArrowUpRight size={15} /></span></a>
+            <a href="/networking-profissional.html"><Network size={26} /><h3>Como melhorar o seu networking</h3><p>Um caminho prático para relações profissionais.</p><span>Ler <ArrowUpRight size={15} /></span></a>
+            {WHATSAPP_NA_LANDING && <a href="/assistente-networking-whatsapp.html"><MessageCircle size={26} /><h3>Networking pelo WhatsApp</h3><p>Texto, áudio, print e histórico a favor das suas relações.</p><span>Ler <ArrowUpRight size={15} /></span></a>}
+          </div>
+        </div>
+      </section>
+
+      <section className="cx-closing">
+        <div className="cx-container">
+          <div className="cx-eyebrow">SEU PRÓXIMO MOVIMENTO</div>
+          <h2>Influência não vem do cargo.<br /><em>Vem de quem é lembrado.</em></h2>
+          <p>18 perguntas. Menos de 10 minutos. Um retrato honesto de como você constrói confiança.</p>
+          <button className="cx-btn" onClick={onSignup}>Descobrir meu perfil relacional <ArrowRight size={17} /></button>
+          <button className="cx-btn cx-btn-ghost" onClick={onLogin}>Já tenho conta</button>
+        </div>
+      </section>
+    </main>
+
+    <footer className="cx-footer">
+      <div className="cx-container">
+        <img src={logo} alt="CONÉXIA" />
+        <span>© {new Date().getFullYear()} CONÉXIA · Influência sem autoridade</span>
+        <div><a href="#como-funciona">Como funciona</a><a href="#perfis">Os 8 perfis</a><a href="#conteudos">Conteúdos</a></div>
+      </div>
+    </footer>
   </div>;
 }
