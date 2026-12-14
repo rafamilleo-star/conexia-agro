@@ -18,6 +18,7 @@ import { buildDimensionInsight } from "../shared/dimensionObservation.js";
 import { supabase } from "./utils/supabase";
 import { C, MOTION, TYPE, ADMIN_EMAIL, ENABLE_ADMIN_TOOLS, isAdmin } from "./utils/theme";
 import { BRAND } from "./config/brand";
+import { trackSignupConversion } from "./lib/googleAds";
 import { DIMS, QS, SEGMENTS, OBJECTIVES, UFS, CATS, ITYPES, SENTS } from "./data/constants";
 import { buildTaskMicroresponse, buildMetaMicroresponse } from "./lib/evolutionCopy";
 import DannaLive from "./lib/dannaLive";
@@ -6771,6 +6772,7 @@ function Auth({ onAuth, initialMode = "signup" }) {
         if (error) throw error;
         if (data?.user) {
           supabase.from("page_events").insert({ user_id: data.user.id, event_type: "signup_completed", tab_name: "auth" }).then(() => {}, () => {});
+          trackSignupConversion(data.user);
         }
         // O aceite LGPD é gravado no servidor pelo gatilho handle_new_user,
         // de forma confiável independente de haver sessão ativa neste momento
