@@ -5,6 +5,7 @@
 
 import { handleIncomingMessage, handleSharedContactData, handleIncomingPhoto } from './whatsapp-webhook.js';
 import { supabaseRest as updateNotification } from './_lib/relationshipAssistant/notificationLog.js';
+import { isWeeklySummaryButton, replyToWeeklySummaryButton } from './_lib/relationshipAssistant/weeklySummaryButton.js';
 import {
   getMetaWhatsAppConfig,
   assertMetaWhatsAppConfig,
@@ -557,6 +558,16 @@ export default async function handler(req, res) {
             message.type ===
             'button'
           ) {
+
+            // Toque em "Ver resumo" no aviso semanal: responde com o
+            // resumo completo guardado pelo cron.
+            if (isWeeklySummaryButton(message)) {
+              await replyToWeeklySummaryButton(
+                from,
+                sendReplyFromIncomingNumber
+              );
+              continue;
+            }
 
             const text =
               message?.button?.text ||

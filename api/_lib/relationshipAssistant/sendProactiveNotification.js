@@ -26,7 +26,7 @@ import { containsForbiddenTone } from './messages.js';
  * @param {string} params.text - texto final já personalizado (nunca conteúdo sensível)
  * @param {string} [params.relationshipId]
  * @param {object} [params.template] - modelo aprovado pela Meta, para chegar fora
- *   da janela de 24 horas: { name, language, bodyParams }. Quando presente, o
+ *   da janela de 24 horas: { name, language, bodyParams, quickReplyPayloads }. Quando presente, o
  *   envio usa o modelo e `text` fica só como registro no notification_log.
  * @returns {Promise<{ sent: boolean, reason?: string }>}
  */
@@ -77,6 +77,7 @@ export async function sendProactiveNotification({ profile, notificationType, sco
         templateName: template.name,
         languageCode: template.language || 'pt_BR',
         bodyParams: template.bodyParams || [],
+        quickReplyPayloads: template.quickReplyPayloads || [],
       })
     : await provider.sendMessage({ number: profile.whatsapp, text });
 

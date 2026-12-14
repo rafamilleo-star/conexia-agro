@@ -64,28 +64,26 @@ export function weeklySummaryBodyMessage({ firstName, weekInteractionsCount, ite
 }
 
 // ---------------------------------------------------------------------------
-// Resumo semanal como MODELO APROVADO pela Meta.
+// Resumo semanal: aviso curto por MODELO APROVADO + resumo completo no toque.
 //
 // Fora da janela de 24 horas (a pessoa não escreveu para a Danna no último
 // dia), a Meta só entrega modelos aprovados; texto livre volta com o erro
-// "Re-engagement message". O texto fixo do modelo fica na Meta; aqui só
-// montamos as 4 variáveis, na ordem:
+// "Re-engagement message". Por isso o cron envia o modelo abaixo, com um
+// botão de resposta rápida "Ver resumo". O toque abre a janela de 24 horas,
+// e o webhook responde com o resumo completo, formatado, como mensagem de
+// atendimento (dentro da franquia gratuita da Meta).
 //
-//   Bom dia, {{1}}! Seu resumo semanal do CONÉXIA está pronto.
+//   Bom dia, {{1}}! Seu resumo semanal do CONÉXIA está pronto, com quem pede
+//   sua atenção nesta semana e uma sugestão para hoje.
 //
-//   Nos últimos 7 dias: {{2}}.
-//
-//   Quem pede sua atenção nesta semana: {{3}}.
-//
-//   Sugestão para hoje: {{4}}.
-//
-//   Os detalhes de cada pessoa estão no app.
+//   Toque em Ver resumo para receber aqui.
+//   [Ver resumo]
 //
 // A Meta não aceita variável vazia, com quebra de linha, tabulação ou mais
-// de 4 espaços seguidos — por isso todo valor passa por templateParam().
-export const WEEKLY_SUMMARY_TEMPLATE_NAME_DEFAULT = 'conexia_resumo_semanal';
-
-const MAX_NOMES_NO_MODELO = 5;
+// de 4 espaços seguidos — por isso o valor passa por templateParam().
+export const WEEKLY_SUMMARY_TEMPLATE_NAME_DEFAULT = 'conexia_resumo_pronto';
+export const WEEKLY_SUMMARY_BUTTON_PAYLOAD = 'VER_RESUMO_SEMANAL';
+export const WEEKLY_SUMMARY_BUTTON_TEXT = 'Ver resumo';
 
 export function templateParam(value, fallback = '-') {
   const limpo = String(value ?? '')
@@ -98,44 +96,12 @@ export function templateParam(value, fallback = '-') {
   return final.length > 240 ? `${final.slice(0, 237).trimEnd()}...` : final;
 }
 
-function nomeDoItem(item) {
-  const m = String(item || '').match(/^\*([^*]+)\*/);
-  return (m ? m[1] : String(item || '').split(':')[0]).trim();
+export function weeklySummaryTemplateParams({ firstName }) {
+  return [templateParam(firstName, 'tudo bem')];
 }
 
-function juntarNomes(nomes) {
-  if (nomes.length <= 1) return nomes[0] || '';
-  return `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`;
-}
-
-export function weeklySummaryTemplateParams({ firstName, weekInteractionsCount, items, suggestion, ocultosPorFeedback = false }) {
-  const n = Number(weekInteractionsCount) || 0;
-  const semana = n > 0
-    ? `${n} interaç${n === 1 ? 'ão importante registrada' : 'ões importantes registradas'}`
-    : 'nenhuma interação registrada ainda';
-
-  const nomes = (Array.isArray(items) ? items : []).map(nomeDoItem).filter(Boolean);
-  let atencao;
-  if (nomes.length > 0) {
-    const visiveis = nomes.slice(0, MAX_NOMES_NO_MODELO);
-    const restantes = nomes.length - visiveis.length;
-    atencao = juntarNomes(visiveis);
-    if (restantes > 0) atencao += ` e mais ${restantes} ${restantes === 1 ? 'pessoa' : 'pessoas'}`;
-  } else if (ocultosPorFeedback) {
-    atencao = 'os pontos desta semana já foram vistos ou dispensados por você';
-  } else {
-    atencao = 'ninguém fora do ritmo que você definiu';
-  }
-
-  const sugestao = suggestion || 'escolher uma pessoa importante e mandar um simples "Como você está?"';
-
-  return [
-    templateParam(firstName, 'tudo bem'),
-    templateParam(semana),
-    templateParam(atencao),
-    templateParam(sugestao),
-  ];
-}
+export const WEEKLY_SUMMARY_NOT_FOUND_MESSAGE =
+  'Ainda não tenho um resumo desta semana para te mostrar. Abra o CONÉXIA para ver quem pede sua atenção.';
 
 // reason vem do priorityEngine (shared/priorityEngine.js, via actionEngine.js)
 // e NUNCA deve conter relationshipContext/notes cru — só texto seguro e
