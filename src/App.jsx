@@ -858,7 +858,7 @@ Responda SOMENTE JSON válido:
   if (current >= questions.length - 1) {
     setPhase("review");
     speak(
-      ${reply ? `${reply} ` : ""}Pronto. Eu organizei o essencial. Confere se está tudo certo.
+      `${reply ? `${reply} ` : ""}Pronto. Eu organizei o essencial. Confere se está tudo certo.`
     );
     return;
   }
@@ -1020,7 +1020,6 @@ const askCurrentQuestion = () => {
   });
 };
   const startInterview = () => {
-  const startInterview = () => {
   questionIndexRef.current = 0;
 
   setPhase("interview");
@@ -1030,7 +1029,7 @@ const askCurrentQuestion = () => {
 
   const intro =
     firstNameForVoice
-      ? ${firstNameForVoice}, eu sou a Danna, a voz do CONÉXIA. Vou te fazer algumas perguntas rápidas e organizar tudo para você.
+      ? `${firstNameForVoice}, eu sou a Danna, a voz do CONÉXIA. Vou te fazer algumas perguntas rápidas e organizar tudo para você.`
       : "Eu sou a Danna, a voz do CONÉXIA. Vou te fazer algumas perguntas rápidas e organizar tudo para você.";
 
   setTimeout(() => {
