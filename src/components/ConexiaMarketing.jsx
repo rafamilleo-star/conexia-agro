@@ -253,6 +253,9 @@ export default function ConexiaMarketing({ onSignup, onLogin }) {
           <div className="cx-content-grid">
             <a href="/inteligencia-relacional.html"><Brain size={26} /><h3>O que é inteligência relacional?</h3><p>O conceito e como ele aparece na carreira.</p><span>Ler <ArrowUpRight size={15} /></span></a>
             <a href="/networking-profissional.html"><Network size={26} /><h3>Como melhorar o seu networking</h3><p>Um caminho prático para relações profissionais.</p><span>Ler <ArrowUpRight size={15} /></span></a>
+            <a href="/networking-no-agro.html"><Network size={26} /><h3>Networking no agro</h3><p>Como ser ouvido por produtor, revenda e cooperativa.</p><span>Ler <ArrowUpRight size={15} /></span></a>
+            <a href="/influencia-sem-autoridade.html"><Brain size={26} /><h3>Influência sem autoridade</h3><p>Como influenciar sem ser o chefe.</p><span>Ler <ArrowUpRight size={15} /></span></a>
+            <a href="/aplicativo-de-networking.html"><Network size={26} /><h3>Aplicativo de networking</h3><p>Como escolher o certo para o seu objetivo.</p><span>Ler <ArrowUpRight size={15} /></span></a>
             {WHATSAPP_NA_LANDING && <a href="/assistente-networking-whatsapp.html"><MessageCircle size={26} /><h3>Networking pelo WhatsApp</h3><p>Texto, áudio, print e histórico a favor das suas relações.</p><span>Ler <ArrowUpRight size={15} /></span></a>}
           </div>
         </div>
