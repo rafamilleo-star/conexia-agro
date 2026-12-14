@@ -73,15 +73,16 @@ export function weeklySummaryBodyMessage({ firstName, weekInteractionsCount, ite
 // e o webhook responde com o resumo completo, formatado, como mensagem de
 // atendimento (dentro da franquia gratuita da Meta).
 //
-//   Bom dia, {{1}}! Seu resumo semanal do CONÉXIA está pronto, com quem pede
-//   sua atenção nesta semana e uma sugestão para hoje.
-//
-//   Toque em Ver resumo para receber aqui.
+//   Olá, {{1}}. O resumo semanal da sua rede no CONÉXIA, que você ativou,
+//   está disponível. Toque em Ver resumo para recebê-lo aqui.
 //   [Ver resumo]
+//
+// O texto é só informativo de propósito: a Meta reclassificou como marketing
+// a versão anterior (conexia_resumo_pronto), que tinha tom de convite.
 //
 // A Meta não aceita variável vazia, com quebra de linha, tabulação ou mais
 // de 4 espaços seguidos — por isso o valor passa por templateParam().
-export const WEEKLY_SUMMARY_TEMPLATE_NAME_DEFAULT = 'conexia_resumo_pronto';
+export const WEEKLY_SUMMARY_TEMPLATE_NAME_DEFAULT = 'conexia_resumo_disponivel';
 export const WEEKLY_SUMMARY_BUTTON_PAYLOAD = 'VER_RESUMO_SEMANAL';
 export const WEEKLY_SUMMARY_BUTTON_TEXT = 'Ver resumo';
 
