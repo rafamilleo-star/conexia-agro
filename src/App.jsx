@@ -1469,13 +1469,130 @@ const askCurrentQuestion = () => {
 
 
 /* ═══ ASSESSMENT ══════════════════════════════════════════ */
+/* ═══ PONTE DO PERFIL PARA O PRO ═════════════════════════
+   O PRO deixa de ser vendido por limite de ferramenta e passa a ser a
+   continuação do diagnóstico: "Seu plano de 4 semanas para influenciar
+   sem autoridade", com a semana 1 grátis e as semanas 2 a 4 no PRO.
+   Aparece em dois lugares:
+     • origem="resultado": no fim do diagnóstico (AssessResult), o momento
+       de maior interesse;
+     • origem="plano": no topo do Plano de Ativação, só para quem é Free
+       (é para onde vai quem já fez o diagnóstico antes desta mudança).
+   O pagamento continua 100% no Payment Link da Stripe já existente
+   (buildStripeCheckoutUrl + STRIPE.checkoutUrl) — nada muda no webhook.
+   Mede dois eventos em page_events: pro_bridge_viewed e pro_bridge_clicked. */
+// false = "Começar a semana 1" é o botão principal e o PRO vem em contorno.
+// true  = o PRO vira o botão cheio e a semana 1 grátis fica discreta.
+const PONTE_PRO_CTA_PRINCIPAL = false;
+
+
+function PontePRO({ prof, user, origem = "resultado", onAntesDeAssinar }) {
+  const tab = origem === "resultado" ? "assess" : "plano";
+  const trackPonte = (eventType) => {
+    if (!user?.id) return;
+    supabase.from("page_events").insert({ user_id: user.id, event_type: eventType, tab_name: tab, metadata: { origem, perfil: prof?.name || null } }).then(() => {}, () => {});
+  };
+
+
+  useEffect(() => {
+    trackPonte("pro_bridge_viewed");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+
+  // Primeiro risco do perfil, citado como o diagnóstico escreve
+  // (ex.: "Invisibilidade profissional", "Pode se sentir perdido").
+  const risco = (prof?.risks?.[0] || "").trim();
+  const checkoutUrl = buildStripeCheckoutUrl(STRIPE.checkoutUrl, user);
+  const destaque = PONTE_PRO_CTA_PRINCIPAL || origem === "plano";
+
+
+  // O link abre a Stripe numa aba nova na hora (é um <a> nativo, o
+  // navegador não bloqueia). No fim do diagnóstico, onAntesDeAssinar salva
+  // o diagnóstico nesta aba ao mesmo tempo — ninguém perde o perfil por
+  // ter ido pagar antes de clicar em "Começar a semana 1".
+  const handleAssinar = () => {
+    trackPonte("pro_bridge_clicked");
+    if (onAntesDeAssinar) onAntesDeAssinar();
+  };
+
+
+  const botaoPRO = (
+    <a href={checkoutUrl} target="_blank" rel="noreferrer" onClick={handleAssinar}
+      style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, width: "100%", boxSizing: "border-box", borderRadius: 8, padding: "13px 18px", fontFamily: "'DM Sans',sans-serif", fontSize: 14, fontWeight: 700, textDecoration: "none", transition: `all ${MOTION.fast}`,
+        ...(destaque
+          ? { color: C.bg, background: `linear-gradient(135deg,${C.gold},${C.gB})`, border: "none" }
+          : { color: C.gold, background: "transparent", border: `1.5px solid ${C.gold}` }) }}>
+      {origem === "plano" ? "Continuar meu plano no PRO" : "Quero as 4 semanas"}
+    </a>
+  );
+
+
+  if (origem === "plano") {
+    return (
+      <div style={{ background: `${C.gold}0a`, border: `1px solid ${C.gL}`, borderRadius: 14, padding: 20, marginBottom: 20 }}>
+        <div style={{ fontFamily: "'DM Sans'", fontSize: TYPE.micro, fontWeight: 700, color: C.gold, textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 8 }}>A semana 1 é sua</div>
+        <p style={{ fontFamily: "'DM Sans'", fontSize: 14, color: C.txt, lineHeight: 1.6, margin: "0 0 6px" }}>
+          As semanas 2 a 4 continuam no PRO: reativar quem esfriou, gerar valor antes de pedir e transformar tudo em hábito{risco ? <>, sempre de olho no risco que o seu perfil apontou: <strong style={{ color: C.gold }}>“{risco}”</strong></> : null}.
+        </p>
+        <p style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txM, margin: "0 0 14px" }}>R$ 39,90 por mês ou R$ 399 por ano.</p>
+        {botaoPRO}
+      </div>
+    );
+  }
+
+
+  return (
+    <div style={{ background: C.card, border: `1px solid ${C.gL}`, borderRadius: 14, padding: 22, marginBottom: 20 }}>
+      <div style={{ fontFamily: "'DM Sans'", fontSize: TYPE.micro, fontWeight: 700, color: C.gold, textTransform: "uppercase", letterSpacing: ".1em", marginBottom: 10 }}>O próximo passo do seu perfil</div>
+      <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 26, fontWeight: 700, color: C.txt, lineHeight: 1.15, margin: "0 0 10px" }}>
+        Seu plano de 4 semanas para <em style={{ color: C.gold }}>influenciar sem autoridade</em>
+      </h2>
+      <p style={{ fontFamily: "'DM Sans'", fontSize: 14, color: C.txM, lineHeight: 1.6, margin: "0 0 16px" }}>
+        O diagnóstico mostrou como você constrói confiança. O plano transforma isso em prática, uma semana de cada vez{risco ? <>, começando pelo risco que o seu perfil apontou: <strong style={{ color: C.txt }}>“{risco}”</strong></> : null}.
+      </p>
+
+
+      <div style={{ marginBottom: 16 }}>
+        {PLAN.map((w) => {
+          const gratis = w.week === 1;
+          return (
+            <div key={w.week} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderTop: gratis ? "none" : `1px solid ${C.brd}` }}>
+              <div style={{ width: 32, height: 32, borderRadius: 9, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, background: gratis ? C.grnD : C.w06, border: `1px solid ${gratis ? C.grn + "50" : C.brd}` }}>{gratis ? w.icon : "🔒"}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontFamily: "'DM Sans'", fontSize: 13.5, fontWeight: 600, color: gratis ? C.txt : C.txM }}>Semana {w.week} · {w.title}</div>
+                <div style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txL, lineHeight: 1.4 }}>{w.goal}</div>
+              </div>
+              <span style={{ fontFamily: "'DM Sans'", fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em", padding: "3px 8px", borderRadius: 4, whiteSpace: "nowrap", color: gratis ? C.grn : C.gold, background: gratis ? C.grnD : `${C.gold}14`, border: `1px solid ${gratis ? C.grn + "40" : C.gL}` }}>{gratis ? "Grátis" : "PRO"}</span>
+            </div>
+          );
+        })}
+      </div>
+
+
+      <div style={{ background: C.w06, borderRadius: 10, padding: "12px 14px", marginBottom: 14 }}>
+        <div style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txt, lineHeight: 1.5 }}>As semanas 2 a 4 continuam no PRO.</div>
+        <div style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txM }}><strong style={{ color: C.gold }}>R$ 39,90 por mês</strong> ou R$ 399 por ano.</div>
+      </div>
+
+
+      {botaoPRO}
+      <div style={{ fontFamily: "'DM Sans'", fontSize: 11, color: C.txL, textAlign: "center", marginTop: 8 }}>Pagamento pela Stripe. Seu acesso PRO é liberado assim que o pagamento é confirmado.</div>
+    </div>
+  );
+}
+
+
 // Tela final do assessment — reescrita para terminar em 1 CTA único
 // ("Começar minha rede"), em vez de radar + 6 dimensões + plano de 4
 // semanas + PDF antes de qualquer botão. Essa pilha de conteúdo era
 // exatamente o ponto identificado de maior abandono (assessment concluído,
 // usuário nunca chega a cadastrar ninguém). O diagnóstico completo continua
 // existindo — como um link secundário que não bloqueia o próximo passo.
-function AssessResult({ prof, overall, maxD, minD, scores, saving, saveError, onSave, userId }) {
+// Dez/2026: entre o resumo e o botão entrou a ponte para o PRO (PontePRO,
+// acima). O botão principal agora diz "Começar a semana 1" e faz o mesmo de
+// antes: salva o diagnóstico e abre o cadastro guiado da rede.
+function AssessResult({ prof, overall, maxD, minD, scores, saving, saveError, onSave, userId, user }) {
   const [showFull, setShowFull] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
 
@@ -1521,7 +1638,11 @@ function AssessResult({ prof, overall, maxD, minD, scores, saving, saveError, on
         </div>
 
 
-        <Btn onClick={handleStartNetwork} disabled={saving} full>{saving ? "Salvando..." : "Começar minha rede →"}</Btn>
+        <PontePRO prof={prof} user={user} origem="resultado" onAntesDeAssinar={onSave} />
+
+
+        <Btn onClick={handleStartNetwork} disabled={saving} full variant={PONTE_PRO_CTA_PRINCIPAL ? "secondary" : "primary"}>{saving ? "Salvando..." : "Começar a semana 1 →"}</Btn>
+        <div style={{ fontFamily: "'DM Sans'", fontSize: TYPE.caption, color: C.txL, textAlign: "center", marginTop: 8 }}>Grátis. Você começa mapeando as pessoas que importam.</div>
         {saveError && (
           <div style={{ fontFamily: "'DM Sans'", fontSize: TYPE.caption, color: C.cor, textAlign: "center", marginTop: 10 }}>{saveError}</div>
         )}
@@ -1552,7 +1673,7 @@ function AssessResult({ prof, overall, maxD, minD, scores, saving, saveError, on
               <p style={{ fontFamily: "'DM Sans'", fontSize: TYPE.body, color: C.txM, lineHeight: 1.65 }}>{prof.desc}</p>
             </div>
             <div style={{ textAlign: "center", fontFamily: "'DM Sans'", fontSize: TYPE.caption, color: C.txL }}>
-              O plano de 4 semanas completo e o PDF continuam disponíveis depois, dentro de "Eu".
+              O plano de 4 semanas e o PDF ficam salvos depois, em Insights.
             </div>
           </div>
         )}
@@ -1562,7 +1683,7 @@ function AssessResult({ prof, overall, maxD, minD, scores, saving, saveError, on
 }
 
 
-function Assess({ profile, onDone }) {
+function Assess({ profile, user, onDone }) {
   // ── Rascunho persistente (retomada entre sessões/dispositivos) ──
   // Restaura de profile.assessment_draft/assessment_draft_step no primeiro
   // render — não localStorage, porque precisa sobreviver a troca de
@@ -1652,7 +1773,7 @@ function Assess({ profile, onDone }) {
     const minD = DIMS.find(d => d.key === vals.sort((a, b) => a[1] - b[1])[0]?.[0]);
 
 
-    return <AssessResult prof={prof} overall={overall} maxD={maxD} minD={minD} scores={scores} saving={saving} saveError={saveError} onSave={save} userId={profile?.id} />;
+    return <AssessResult prof={prof} overall={overall} maxD={maxD} minD={minD} scores={scores} saving={saving} saveError={saveError} onSave={save} userId={profile?.id} user={user || (profile?.id ? { id: profile.id, email: profile.email } : null)} />;
   }
 
 
@@ -4116,7 +4237,8 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
     return (
       <div>
         <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, fontWeight: 700, color: C.txt, margin: "0 0 4px" }}>Plano de Ativação</h2>
-        <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, margin: "0 0 20px" }}>Seu guia de 4 semanas para transformar networking em hábito.</p>
+        <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, margin: "0 0 20px" }}>Seu plano de 4 semanas para influenciar sem autoridade.</p>
+        {!isPro && <PontePRO prof={pf} user={user} origem="plano" />}
         <PlanInterativo userId={user?.id} week={week} isPro={isPro} openAccessKey={openAccessKey} pf={pf} />
       </div>
     );
@@ -7270,7 +7392,7 @@ function App() {
           }
         />
       )}
-      {state === "assess"       && user && <Assess profile={profile} onDone={handleAssess} />}
+      {state === "assess"       && user && <Assess profile={profile} user={user} onDone={handleAssess} />}
       {state === "app"          && user && <CRM profile={profile} assessment={assessment} onReset={handleLogout} user={user} onProfileUpdate={(updated) => setProfile(prev => ({ ...(prev || {}), ...updated }))} />}
     </>
   );
