@@ -1,10 +1,9 @@
 // Medição de cadastro para o Google Ads.
-// A tag do Google (GTM-NSPWRW24) é carregada no <head> do index.html e cria window.gtag.
+// O <head> do index.html carrega a tag do Google (GTM-NSPWRW24), que cria window.gtag,
+// e a tag do Google Ads (gtag.js com config AW-18635196131), que recebe a conversão.
 //
-// Para ligar a conversão do Google Ads: depois de criar a ação de conversão
-// "Cadastro" no Google Ads, troque a string vazia abaixo pelo valor que o Google
-// mostra em "send_to", no formato "AW-XXXXXXXXXX/ROTULO".
-export const GOOGLE_ADS_SIGNUP_SEND_TO = "";
+// Ação de conversão "Cadastro CONÉXIA" no Google Ads (send_to copiado do trecho do Google).
+export const GOOGLE_ADS_SIGNUP_SEND_TO = "AW-18635196131/wgxJCLSUv8wdEOON-rVF";
 
 // Chame quando uma conta nova for criada. Nunca interrompe o cadastro.
 export function trackSignupConversion(user) {
