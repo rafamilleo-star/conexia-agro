@@ -450,7 +450,8 @@ async function sendViaMeta(
 async function sendTemplateViaMeta(
   number,
   templateName,
-  languageCode = 'pt_BR'
+  languageCode = 'pt_BR',
+  bodyParams = []
 ) {
 
   const configurationError =
@@ -529,6 +530,20 @@ async function sendTemplateViaMeta(
         },
       },
     };
+
+
+    // Variáveis do corpo ({{1}}, {{2}}, ...), na ordem do modelo aprovado.
+    if (Array.isArray(bodyParams) && bodyParams.length > 0) {
+      payload.template.components = [
+        {
+          type: 'body',
+          parameters: bodyParams.map((value) => ({
+            type: 'text',
+            text: String(value ?? ''),
+          })),
+        },
+      ];
+    }
 
 
     const res =
@@ -688,12 +703,14 @@ const MetaWhatsAppProvider = {
     number,
     templateName,
     languageCode = 'pt_BR',
+    bodyParams = [],
   }) {
 
     return sendTemplateViaMeta(
       number,
       templateName,
-      languageCode
+      languageCode,
+      bodyParams
     );
   },
 };

@@ -63,6 +63,80 @@ export function weeklySummaryBodyMessage({ firstName, weekInteractionsCount, ite
   return partes.join('\n\n');
 }
 
+// ---------------------------------------------------------------------------
+// Resumo semanal como MODELO APROVADO pela Meta.
+//
+// Fora da janela de 24 horas (a pessoa não escreveu para a Danna no último
+// dia), a Meta só entrega modelos aprovados; texto livre volta com o erro
+// "Re-engagement message". O texto fixo do modelo fica na Meta; aqui só
+// montamos as 4 variáveis, na ordem:
+//
+//   Bom dia, {{1}}! Seu resumo semanal do CONÉXIA está pronto.
+//
+//   Nos últimos 7 dias: {{2}}.
+//
+//   Quem pede sua atenção nesta semana: {{3}}.
+//
+//   Sugestão para hoje: {{4}}.
+//
+//   Os detalhes de cada pessoa estão no app.
+//
+// A Meta não aceita variável vazia, com quebra de linha, tabulação ou mais
+// de 4 espaços seguidos — por isso todo valor passa por templateParam().
+export const WEEKLY_SUMMARY_TEMPLATE_NAME_DEFAULT = 'conexia_resumo_semanal';
+
+const MAX_NOMES_NO_MODELO = 5;
+
+export function templateParam(value, fallback = '-') {
+  const limpo = String(value ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\*/g, '')
+    .replace(/ {2,}/g, ' ')
+    .trim()
+    .replace(/[.!;:,\s]+$/, '');
+  const final = limpo || fallback;
+  return final.length > 240 ? `${final.slice(0, 237).trimEnd()}...` : final;
+}
+
+function nomeDoItem(item) {
+  const m = String(item || '').match(/^\*([^*]+)\*/);
+  return (m ? m[1] : String(item || '').split(':')[0]).trim();
+}
+
+function juntarNomes(nomes) {
+  if (nomes.length <= 1) return nomes[0] || '';
+  return `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`;
+}
+
+export function weeklySummaryTemplateParams({ firstName, weekInteractionsCount, items, suggestion, ocultosPorFeedback = false }) {
+  const n = Number(weekInteractionsCount) || 0;
+  const semana = n > 0
+    ? `${n} interaç${n === 1 ? 'ão importante registrada' : 'ões importantes registradas'}`
+    : 'nenhuma interação registrada ainda';
+
+  const nomes = (Array.isArray(items) ? items : []).map(nomeDoItem).filter(Boolean);
+  let atencao;
+  if (nomes.length > 0) {
+    const visiveis = nomes.slice(0, MAX_NOMES_NO_MODELO);
+    const restantes = nomes.length - visiveis.length;
+    atencao = juntarNomes(visiveis);
+    if (restantes > 0) atencao += ` e mais ${restantes} ${restantes === 1 ? 'pessoa' : 'pessoas'}`;
+  } else if (ocultosPorFeedback) {
+    atencao = 'os pontos desta semana já foram vistos ou dispensados por você';
+  } else {
+    atencao = 'ninguém fora do ritmo que você definiu';
+  }
+
+  const sugestao = suggestion || 'escolher uma pessoa importante e mandar um simples "Como você está?"';
+
+  return [
+    templateParam(firstName, 'tudo bem'),
+    templateParam(semana),
+    templateParam(atencao),
+    templateParam(sugestao),
+  ];
+}
+
 // reason vem do priorityEngine (shared/priorityEngine.js, via actionEngine.js)
 // e NUNCA deve conter relationshipContext/notes cru — só texto seguro e
 // genérico. O `reason` já vem formulado com contexto próprio, então a

@@ -11,7 +11,7 @@
 
 import { supabaseRest as sb } from './_lib/relationshipAssistant/notificationLog.js';
 import { sendProactiveNotification } from './_lib/relationshipAssistant/sendProactiveNotification.js';
-import { weeklySummaryOpeningMessage, weeklySummaryBodyMessage } from './_lib/relationshipAssistant/messages.js';
+import { weeklySummaryOpeningMessage, weeklySummaryBodyMessage, weeklySummaryTemplateParams, WEEKLY_SUMMARY_TEMPLATE_NAME_DEFAULT } from './_lib/relationshipAssistant/messages.js';
 import { computeWeeklyAttentionItems, computeNextBestActions } from './_lib/relationshipAssistant/actionEngine.js';
 import { isMonday, localDateISO } from './_lib/relationshipAssistant/timeWindow.js';
 import { computeWeeklyEvolution } from './_lib/relationshipAssistant/explainabilityEngine.js';
@@ -22,6 +22,16 @@ import { buildFeedbackMap } from '../shared/alertsFeedback.js';
 import { computeTeamStats, computeTeamAlerts } from '../shared/orgTeamStats.js';
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
+
+// Modelo aprovado pela Meta usado no resumo semanal. Fora da janela de 24
+// horas a Meta recusa texto livre ("Re-engagement message"), então o padrão
+// é enviar pelo modelo. WEEKLY_SUMMARY_TEMPLATE_NAME=off volta ao texto livre
+// (só chega para quem escreveu para a Danna nas últimas 24 horas).
+const WEEKLY_SUMMARY_TEMPLATE_NAME = String(
+  process.env.WEEKLY_SUMMARY_TEMPLATE_NAME ?? WEEKLY_SUMMARY_TEMPLATE_NAME_DEFAULT
+).trim();
+const WEEKLY_SUMMARY_TEMPLATE_LANGUAGE = process.env.WEEKLY_SUMMARY_TEMPLATE_LANGUAGE || 'pt_BR';
+const usarModelo = WEEKLY_SUMMARY_TEMPLATE_NAME && WEEKLY_SUMMARY_TEMPLATE_NAME.toLowerCase() !== 'off';
 
 // Janela de sinais para a Carta de Evolução ("Meu Perfil"). Independente do
 // envio de WhatsApp acima — roda para todo usuário com assessment concluído,
@@ -293,11 +303,30 @@ export default async function handler(req, res) {
         }
       }
 
+      // Com o modelo, o texto acima fica só como registro no notification_log;
+      // o que chega à pessoa é o texto fixo do modelo com estas variáveis.
+      // A seção de equipe dos admins não cabe no modelo (texto fixo) e fica
+      // de fora nesse caminho.
+      const template = usarModelo
+        ? {
+            name: WEEKLY_SUMMARY_TEMPLATE_NAME,
+            language: WEEKLY_SUMMARY_TEMPLATE_LANGUAGE,
+            bodyParams: weeklySummaryTemplateParams({
+              firstName: primeiroNome,
+              weekInteractionsCount: interactions?.length || 0,
+              items,
+              suggestion,
+              ocultosPorFeedback,
+            }),
+          }
+        : undefined;
+
       const result = await sendProactiveNotification({
         profile,
         notificationType: 'WEEKLY_RELATIONSHIP_SUMMARY',
         scopeKey: todayISO, // no máximo 1 resumo por dia local — evita duplicar se o cron rodar 2x na mesma segunda
         text,
+        template,
       });
       if (result.sent) enviados++; else pulados++;
     }
