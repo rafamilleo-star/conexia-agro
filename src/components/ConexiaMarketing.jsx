@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Brain, CheckCircle2, Menu, MessageCircle, Network, X } from 'lucide-react';
 import logo from '../assets/brand/conexia_logo_texto-dourado_fundo-transparente.webp';
 import './ConexiaMarketing.css';
@@ -92,6 +92,10 @@ function Roda() {
 }
 
 export default function ConexiaMarketing({ onSignup, onLogin }) {
+  // Links das páginas de conteúdo e dos anúncios (/?comecar=1) abrem direto o cadastro do diagnóstico.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('comecar') === '1') onSignup();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [menuOpen, setMenuOpen] = useState(false);
   const jump = (id) => { setMenuOpen(false); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const nav = [['como-funciona', 'Como funciona'], ['perfis', 'Os 8 perfis'], ['planos', 'Planos'], ['quem-criou', 'Quem criou']];
@@ -162,7 +166,7 @@ export default function ConexiaMarketing({ onSignup, onLogin }) {
             <article className="cx-step">
               <span className="cx-step-num">01</span>
               <h3>Descubra o seu perfil</h3>
-              <p>18 perguntas sobre seis dimensões da forma como você se relaciona. Em menos de 10 minutos, você recebe o seu perfil entre 8, com forças, riscos e três ações para começar.</p>
+              <p>18 perguntas sobre seis dimensões da forma como você se relaciona. Em menos de 10 minutos, você recebe o seu perfil entre 8 perfis relacionais, com forças, riscos e três ações para começar.</p>
               <div className="cx-tags">{DIMENSOES.map(d => <span key={d}>{d}</span>)}</div>
               <small className="cx-free">Grátis</small>
             </article>

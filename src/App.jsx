@@ -7012,6 +7012,12 @@ function App() {
         setState("landing");
       }
       if (event === "SIGNED_IN" && session?.user) {
+        const qs = new URLSearchParams(window.location.search);
+        if (qs.has("comecar")) {
+          qs.delete("comecar");
+          const rest = qs.toString();
+          window.history.replaceState({}, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+        }
         setUser(session.user);
         loadUserData(session.user.id);
       }
