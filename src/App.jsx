@@ -4,6 +4,7 @@ import HomeToday from './components/HomeToday';
 import ConexiaV2Hub from './components/ConexiaV2Hub';
 import ConexiaMarketing from './components/ConexiaMarketing';
 import SearchConsolePanel from './components/SearchConsolePanel';
+import SignupAttributionPanel from './components/SignupAttributionPanel';
 import ConexiaLabHome from './components/ConexiaLabHome';
 import ConexiaCircleNetwork from "./components/ConexiaCircleNetwork";
 import ContactCircleField from "./components/ContactCircleField";
@@ -19,6 +20,7 @@ import { supabase } from "./utils/supabase";
 import { C, MOTION, TYPE, ADMIN_EMAIL, ENABLE_ADMIN_TOOLS, isAdmin } from "./utils/theme";
 import { BRAND } from "./config/brand";
 import { trackSignupConversion } from "./lib/googleAds";
+import { getOrigem } from "./lib/origem";
 import { DIMS, QS, SEGMENTS, OBJECTIVES, UFS, CATS, ITYPES, SENTS } from "./data/constants";
 import { buildTaskMicroresponse, buildMetaMicroresponse } from "./lib/evolutionCopy";
 import DannaLive from "./lib/dannaLive";
@@ -4228,6 +4230,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
     />
   </section>
 )}
+     {isMetricsAdmin && <SignupAttributionPanel/>}
      {isMetricsAdmin && <SearchConsolePanel/>}  </div>
     );
   };
@@ -6760,6 +6763,9 @@ function Auth({ onAuth, initialMode = "signup" }) {
       if (mode === "signup") {
         if (!name.trim()) { setErr("Informe seu nome."); setBusy(false); return; }
         if (!lgpd) { setErr("Você precisa aceitar a Política de Privacidade para continuar."); setBusy(false); return; }
+        // Origem do cadastro (anúncio, UTM, site de origem e primeira página), guardada por /origem.js.
+        // Vai junto nos dados da conta, que são gravados mesmo sem sessão ativa.
+        const origem = getOrigem();
         const { data, error } = await supabase.auth.signUp({
           email, password: pass,
           options: { data: {
@@ -6767,11 +6773,12 @@ function Auth({ onAuth, initialMode = "signup" }) {
             lgpd_accepted: "true",
             lgpd_version: "v1.0",
             user_agent: navigator.userAgent,
+            ...(origem ? { origem } : {}),
           } },
         });
         if (error) throw error;
         if (data?.user) {
-          supabase.from("page_events").insert({ user_id: data.user.id, event_type: "signup_completed", tab_name: "auth" }).then(() => {}, () => {});
+          supabase.from("page_events").insert({ user_id: data.user.id, event_type: "signup_completed", tab_name: "auth", metadata: origem ? { origem } : null }).then(() => {}, () => {});
           trackSignupConversion(data.user);
         }
         // O aceite LGPD é gravado no servidor pelo gatilho handle_new_user,
