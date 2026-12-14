@@ -75,7 +75,7 @@ function Roda() {
       <svg viewBox="0 0 320 320" role="img" aria-label="Você no centro, cercado por produtor, revenda, cooperativa, consultor, pesquisa e time de campo">
         <circle cx="160" cy="160" r="122" fill="none" stroke="#5c4a2c" strokeDasharray="2 7" />
         <circle cx="160" cy="160" r="72" fill="none" stroke="#3d3322" strokeDasharray="2 6" />
-        {NODES.map(([, x, y]) => <line key={l${x}${y}} x1="160" y1="160" x2={x} y2={y} stroke="#c9a84c" strokeOpacity=".28" strokeDasharray="3 5" />)}
+        {NODES.map(([, x, y]) => <line key={`l${x}${y}`} x1="160" y1="160" x2={x} y2={y} stroke="#c9a84c" strokeOpacity=".28" strokeDasharray="3 5" />)}
         {NODES.map(([label, x, y]) => (
           <g key={label}>
             <circle cx={x} cy={y} r="7" fill="#b89a57" stroke="#1d1912" strokeWidth="3" />
@@ -102,7 +102,7 @@ export default function ConexiaMarketing({ onSignup, onLogin }) {
     <header className="cx-header">
       <a href="#inicio" aria-label="CONÉXIA, início"><img src={logo} alt="CONÉXIA" /></a>
       <nav className={menuOpen ? 'cx-nav cx-nav-open' : 'cx-nav'} aria-label="Navegação principal">
-        {nav.map(([id, label]) => <a key={id} href={#${id}} onClick={() => setMenuOpen(false)}>{label}</a>)}
+        {nav.map(([id, label]) => <a key={id} href={`#${id}`} onClick={() => setMenuOpen(false)}>{label}</a>)}
         <button type="button" onClick={onLogin}>Entrar</button>
       </nav>
       <div className="cx-head-actions">
@@ -190,7 +190,7 @@ export default function ConexiaMarketing({ onSignup, onLogin }) {
           <h2>Oito jeitos de construir confiança. <em>Qual é o seu?</em></h2>
           <p className="cx-lead">Nenhum perfil é melhor que outro. Cada um tem uma força que já funciona e um risco que custa caro quando ninguém aponta.</p>
           <div className="cx-profile-grid">
-            {PROFILES.map((p, i) => <div className={cx-profile ${p.name === EXEMPLO.name ? 'cx-profile-on' : ''}} key={p.name}><b>{String(i + 1).padStart(2, '0')}</b><strong>{p.name}</strong><span>{p.tagline}</span></div>)}
+            {PROFILES.map((p, i) => <div className={`cx-profile ${p.name === EXEMPLO.name ? 'cx-profile-on' : ''}`} key={p.name}><b>{String(i + 1).padStart(2, '0')}</b><strong>{p.name}</strong><span>{p.tagline}</span></div>)}
           </div>
 
           <div className="cx-sample">
