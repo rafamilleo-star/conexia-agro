@@ -63,6 +63,46 @@ export function weeklySummaryBodyMessage({ firstName, weekInteractionsCount, ite
   return partes.join('\n\n');
 }
 
+// ---------------------------------------------------------------------------
+// Resumo semanal: aviso curto por MODELO APROVADO + resumo completo no toque.
+//
+// Fora da janela de 24 horas (a pessoa não escreveu para a Danna no último
+// dia), a Meta só entrega modelos aprovados; texto livre volta com o erro
+// "Re-engagement message". Por isso o cron envia o modelo abaixo, com um
+// botão de resposta rápida "Ver resumo". O toque abre a janela de 24 horas,
+// e o webhook responde com o resumo completo, formatado, como mensagem de
+// atendimento (dentro da franquia gratuita da Meta).
+//
+//   Bom dia, {{1}}! Seu resumo semanal do CONÉXIA está pronto, com quem pede
+//   sua atenção nesta semana e uma sugestão para hoje.
+//
+//   Toque em Ver resumo para receber aqui.
+//   [Ver resumo]
+//
+// A Meta não aceita variável vazia, com quebra de linha, tabulação ou mais
+// de 4 espaços seguidos — por isso o valor passa por templateParam().
+export const WEEKLY_SUMMARY_TEMPLATE_NAME_DEFAULT = 'conexia_resumo_pronto';
+export const WEEKLY_SUMMARY_BUTTON_PAYLOAD = 'VER_RESUMO_SEMANAL';
+export const WEEKLY_SUMMARY_BUTTON_TEXT = 'Ver resumo';
+
+export function templateParam(value, fallback = '-') {
+  const limpo = String(value ?? '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\*/g, '')
+    .replace(/ {2,}/g, ' ')
+    .trim()
+    .replace(/[.!;:,\s]+$/, '');
+  const final = limpo || fallback;
+  return final.length > 240 ? `${final.slice(0, 237).trimEnd()}...` : final;
+}
+
+export function weeklySummaryTemplateParams({ firstName }) {
+  return [templateParam(firstName, 'tudo bem')];
+}
+
+export const WEEKLY_SUMMARY_NOT_FOUND_MESSAGE =
+  'Ainda não tenho um resumo desta semana para te mostrar. Abra o CONÉXIA para ver quem pede sua atenção.';
+
 // reason vem do priorityEngine (shared/priorityEngine.js, via actionEngine.js)
 // e NUNCA deve conter relationshipContext/notes cru — só texto seguro e
 // genérico. O `reason` já vem formulado com contexto próprio, então a

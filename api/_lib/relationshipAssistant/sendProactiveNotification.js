@@ -25,9 +25,12 @@ import { containsForbiddenTone } from './messages.js';
  * @param {string} params.scopeKey - parte variável da chave de idempotência (ex.: data local, ou `${relationshipId}:${step}`)
  * @param {string} params.text - texto final já personalizado (nunca conteúdo sensível)
  * @param {string} [params.relationshipId]
+ * @param {object} [params.template] - modelo aprovado pela Meta, para chegar fora
+ *   da janela de 24 horas: { name, language, bodyParams, quickReplyPayloads }. Quando presente, o
+ *   envio usa o modelo e `text` fica só como registro no notification_log.
  * @returns {Promise<{ sent: boolean, reason?: string }>}
  */
-export async function sendProactiveNotification({ profile, notificationType, scopeKey, text, relationshipId }) {
+export async function sendProactiveNotification({ profile, notificationType, scopeKey, text, relationshipId, template }) {
   if (!profile?.whatsapp) return { sent: false, reason: 'no_whatsapp_number' };
 
   if (notificationType === 'WEEKLY_RELATIONSHIP_SUMMARY' && profile.weekly_summary_enabled === false) {
@@ -68,7 +71,15 @@ export async function sendProactiveNotification({ profile, notificationType, sco
   });
 
   const provider = getWhatsAppProvider();
-  const result = await provider.sendMessage({ number: profile.whatsapp, text });
+  const result = template?.name
+    ? await provider.sendTemplate({
+        number: profile.whatsapp,
+        templateName: template.name,
+        languageCode: template.language || 'pt_BR',
+        bodyParams: template.bodyParams || [],
+        quickReplyPayloads: template.quickReplyPayloads || [],
+      })
+    : await provider.sendMessage({ number: profile.whatsapp, text });
 
   if (!result.ok) {
     if (logRow?.id) await markFailed(logRow.id, result.error);

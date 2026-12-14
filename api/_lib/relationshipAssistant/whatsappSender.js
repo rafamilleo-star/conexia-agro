@@ -450,7 +450,9 @@ async function sendViaMeta(
 async function sendTemplateViaMeta(
   number,
   templateName,
-  languageCode = 'pt_BR'
+  languageCode = 'pt_BR',
+  bodyParams = [],
+  quickReplyPayloads = []
 ) {
 
   const configurationError =
@@ -529,6 +531,37 @@ async function sendTemplateViaMeta(
         },
       },
     };
+
+
+    // Variáveis do corpo ({{1}}, {{2}}, ...), na ordem do modelo aprovado,
+    // e o payload de cada botão de resposta rápida (índice 0, 1, ...), que
+    // volta no webhook quando a pessoa toca no botão.
+    const components = [];
+
+    if (Array.isArray(bodyParams) && bodyParams.length > 0) {
+      components.push({
+        type: 'body',
+        parameters: bodyParams.map((value) => ({
+          type: 'text',
+          text: String(value ?? ''),
+        })),
+      });
+    }
+
+    (Array.isArray(quickReplyPayloads) ? quickReplyPayloads : [])
+      .forEach((buttonPayload, index) => {
+        if (!buttonPayload) return;
+        components.push({
+          type: 'button',
+          sub_type: 'quick_reply',
+          index: String(index),
+          parameters: [{ type: 'payload', payload: String(buttonPayload) }],
+        });
+      });
+
+    if (components.length > 0) {
+      payload.template.components = components;
+    }
 
 
     const res =
@@ -688,12 +721,16 @@ const MetaWhatsAppProvider = {
     number,
     templateName,
     languageCode = 'pt_BR',
+    bodyParams = [],
+    quickReplyPayloads = [],
   }) {
 
     return sendTemplateViaMeta(
       number,
       templateName,
-      languageCode
+      languageCode,
+      bodyParams,
+      quickReplyPayloads
     );
   },
 };

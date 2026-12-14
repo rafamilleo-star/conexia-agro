@@ -11,7 +11,7 @@
 
 import { supabaseRest as sb } from './_lib/relationshipAssistant/notificationLog.js';
 import { sendProactiveNotification } from './_lib/relationshipAssistant/sendProactiveNotification.js';
-import { weeklySummaryOpeningMessage, weeklySummaryBodyMessage } from './_lib/relationshipAssistant/messages.js';
+import { weeklySummaryOpeningMessage, weeklySummaryBodyMessage, weeklySummaryTemplateParams, WEEKLY_SUMMARY_TEMPLATE_NAME_DEFAULT, WEEKLY_SUMMARY_BUTTON_PAYLOAD } from './_lib/relationshipAssistant/messages.js';
 import { computeWeeklyAttentionItems, computeNextBestActions } from './_lib/relationshipAssistant/actionEngine.js';
 import { isMonday, localDateISO } from './_lib/relationshipAssistant/timeWindow.js';
 import { computeWeeklyEvolution } from './_lib/relationshipAssistant/explainabilityEngine.js';
@@ -22,6 +22,18 @@ import { buildFeedbackMap } from '../shared/alertsFeedback.js';
 import { computeTeamStats, computeTeamAlerts } from '../shared/orgTeamStats.js';
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
+
+// Modelo aprovado pela Meta usado para avisar que o resumo semanal está
+// pronto. Fora da janela de 24 horas a Meta recusa texto livre
+// ("Re-engagement message"), então o padrão é enviar o aviso pelo modelo,
+// com o botão "Ver resumo"; o resumo completo sai no toque (ver
+// weeklySummaryButton.js). WEEKLY_SUMMARY_TEMPLATE_NAME=off volta ao texto
+// livre (só chega para quem escreveu para a Danna nas últimas 24 horas).
+const WEEKLY_SUMMARY_TEMPLATE_NAME = String(
+  process.env.WEEKLY_SUMMARY_TEMPLATE_NAME ?? WEEKLY_SUMMARY_TEMPLATE_NAME_DEFAULT
+).trim();
+const WEEKLY_SUMMARY_TEMPLATE_LANGUAGE = process.env.WEEKLY_SUMMARY_TEMPLATE_LANGUAGE || 'pt_BR';
+const usarModelo = WEEKLY_SUMMARY_TEMPLATE_NAME && WEEKLY_SUMMARY_TEMPLATE_NAME.toLowerCase() !== 'off';
 
 // Janela de sinais para a Carta de Evolução ("Meu Perfil"). Independente do
 // envio de WhatsApp acima — roda para todo usuário com assessment concluído,
@@ -293,11 +305,24 @@ export default async function handler(req, res) {
         }
       }
 
+      // Com o modelo, chega primeiro o aviso curto; o texto completo acima
+      // (com a seção de equipe dos admins) fica guardado no notification_log
+      // e é o que o webhook envia quando a pessoa toca em "Ver resumo".
+      const template = usarModelo
+        ? {
+            name: WEEKLY_SUMMARY_TEMPLATE_NAME,
+            language: WEEKLY_SUMMARY_TEMPLATE_LANGUAGE,
+            bodyParams: weeklySummaryTemplateParams({ firstName: primeiroNome }),
+            quickReplyPayloads: [WEEKLY_SUMMARY_BUTTON_PAYLOAD],
+          }
+        : undefined;
+
       const result = await sendProactiveNotification({
         profile,
         notificationType: 'WEEKLY_RELATIONSHIP_SUMMARY',
         scopeKey: todayISO, // no máximo 1 resumo por dia local — evita duplicar se o cron rodar 2x na mesma segunda
         text,
+        template,
       });
       if (result.sent) enviados++; else pulados++;
     }
