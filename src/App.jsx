@@ -4216,18 +4216,18 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
       💰 Viabilidade Financeira do CONÉXIA
     </h2>
 
-    <iframe
+    {(metrics || metricsErr) && <iframe
       title="Painel Financeiro CONÉXIA"
-      src="/conexia_metricas_financeiras.html"
+      src={`/conexia_metricas_financeiras.html${metrics ? `?cadastros=${metrics.totalReal}&pagantes=${metrics.payingReal}&pro=${metrics.proConcedido}` : ""}`}
       loading="lazy"
       style={{
         width: "100%",
-        height: "1600px",
+        height: "2200px",
         border: "none",
         borderRadius: 16,
         background: "#f4f7f5"
       }}
-    />
+    />}
   </section>
 )}
      {isMetricsAdmin && <SignupAttributionPanel/>}
