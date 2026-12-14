@@ -255,6 +255,8 @@ export default function ConexiaMarketing({ onSignup, onLogin }) {
           <div className="cx-eyebrow">PARA LER COM CALMA</div>
           <h2>Conteúdos sobre <em>influência e relações.</em></h2>
           <div className="cx-content-grid">
+            <a href="/perguntas-sobre-networking.html"><Network size={26} /><h3>Perguntas sobre networking</h3><p>As dúvidas mais comuns, com respostas diretas.</p><span>Ler <ArrowUpRight size={15} /></span></a>
+            <a href="/perfis-relacionais.html"><Brain size={26} /><h3>Os 8 perfis relacionais</h3><p>Como cada perfil constrói confiança.</p><span>Ler <ArrowUpRight size={15} /></span></a>
             <a href="/inteligencia-relacional.html"><Brain size={26} /><h3>O que é inteligência relacional?</h3><p>O conceito e como ele aparece na carreira.</p><span>Ler <ArrowUpRight size={15} /></span></a>
             <a href="/networking-profissional.html"><Network size={26} /><h3>Como melhorar o seu networking</h3><p>Um caminho prático para relações profissionais.</p><span>Ler <ArrowUpRight size={15} /></span></a>
             <a href="/networking-no-agro.html"><Network size={26} /><h3>Networking no agro</h3><p>Como ser ouvido por produtor, revenda e cooperativa.</p><span>Ler <ArrowUpRight size={15} /></span></a>
