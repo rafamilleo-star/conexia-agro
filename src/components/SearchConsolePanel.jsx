@@ -215,6 +215,13 @@ export default function SearchConsolePanel() {
           }}>
             Propriedade: {data.site} ·
             Período: {data.period?.start} a {data.period?.end}
+            {Array.isArray(data.propertyTotals) && data.propertyTotals.length > 1 && (
+              <div style={{ marginTop: 4 }}>
+                Propriedades lidas: {data.propertyTotals
+                  .map(p => `${p.site} (${number(p.impressions)} impressões)`)
+                  .join(' · ')}
+              </div>
+            )}
           </div>
 
           <div style={{
@@ -267,10 +274,10 @@ export default function SearchConsolePanel() {
                 lineHeight: 1.6,
                 padding: 18
               }}>
-                O Google ainda não retornou dados
-                consolidados para esse período.
-                O gráfico aparecerá quando houver
-                registros disponíveis.
+                O Google não registrou nenhuma
+                impressão do site nesse período.
+                O gráfico aparece quando o site
+                começar a aparecer nas buscas.
               </div>
             ) : (
               <div style={{ width: '100%', height: 260 }}>

@@ -7,6 +7,10 @@ import {
   SITE
 } from "./_lib/gsc-secure.js";
 
+// Últimos 28 dias até ontem (UTC).
+const START = -28;
+const END = -1;
+
 function dateUTC(offset) {
   const date = new Date();
 
@@ -123,11 +127,13 @@ async function queryGoogle(token, site, dimensions) {
       "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      startDate: dateUTC(-30),
-      endDate: dateUTC(-3),
+      startDate: dateUTC(START),
+      endDate: dateUTC(END),
       dimensions,
       rowLimit: 100,
-      dataState: "final"
+      // "all" inclui os dias mais recentes, que o Google ainda não fechou;
+      // com "final" os últimos 2 a 3 dias ficavam de fora.
+      dataState: "all"
     }),
     signal: AbortSignal.timeout(15000)
   });
@@ -234,6 +240,12 @@ export default async function handler(req, res) {
         impressions(b.daily) - impressions(a.daily)
     );
 
+    const clicks = rows =>
+      rows.reduce(
+        (n, row) => n + (Number(row.clicks) || 0),
+        0
+      );
+
     const chosen = valid[0];
     const daily = chosen.daily;
 
@@ -247,10 +259,17 @@ export default async function handler(req, res) {
       ok: true,
       site: chosen.site,
       availableProperties: properties,
-      hasData: daily.length > 0,
+      // Total de cada propriedade lida, para mostrar que a escolhida é a de mais impressões.
+      propertyTotals: valid.map(v => ({
+        site: v.site,
+        impressions: impressions(v.daily),
+        clicks: clicks(v.daily)
+      })),
+      unreadableProperties: properties.length - valid.length,
+      hasData: daily.length > 0 && impressions(daily) > 0,
       period: {
-        start: dateUTC(-30),
-        end: dateUTC(-3)
+        start: dateUTC(START),
+        end: dateUTC(END)
       },
       summary: summarize(daily),
       daily,
