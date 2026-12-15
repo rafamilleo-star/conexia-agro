@@ -18,8 +18,8 @@ const DSN =
   "https://72293ea9a043d57404e9449254d2af1f@o4512606780260352.ingest.us.sentry.io/4512606835179520";
 
 // Preenchidos no build pelo vite.config.js a partir das variáveis da Vercel.
-const ENVIRONMENT = typeof __SENTRY_ENVIRONMENT__ !== "undefined" ? __SENTRY_ENVIRONMENT__ : "development";
-const RELEASE = typeof __SENTRY_RELEASE__ !== "undefined" ? __SENTRY_RELEASE__ : undefined;
+const ENVIRONMENT = typeof __APP_ENV__ !== "undefined" ? __APP_ENV__ : "development";
+const RELEASE = typeof __APP_RELEASE__ !== "undefined" ? __APP_RELEASE__ : undefined;
 
 export function initSentry() {
   if (!import.meta.env.PROD || !DSN) return;

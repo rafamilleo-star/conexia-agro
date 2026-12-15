@@ -21,6 +21,7 @@ import { supabase } from "./utils/supabase";
 import { C, MOTION, TYPE, ADMIN_EMAIL, ENABLE_ADMIN_TOOLS, isAdmin } from "./utils/theme";
 import { BRAND } from "./config/brand";
 import { trackSignupConversion } from "./lib/googleAds";
+import { track, identifyUser, resetUser } from "./lib/analytics";
 import { getOrigem } from "./lib/origem";
 import { DIMS, QS, SEGMENTS, OBJECTIVES, UFS, CATS, ITYPES, SENTS } from "./data/constants";
 import { buildTaskMicroresponse, buildMetaMicroresponse } from "./lib/evolutionCopy";
@@ -1500,6 +1501,7 @@ function PontePRO({ prof, user, origem = "resultado", onAntesDeAssinar }) {
 
   useEffect(() => {
     trackPonte("pro_bridge_viewed");
+    track("pro_oferta_vista", { origem: `ponte-${origem}` });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1522,7 +1524,7 @@ function PontePRO({ prof, user, origem = "resultado", onAntesDeAssinar }) {
 
 
   const botaoPRO = (
-    <a href={checkoutUrl} target="_blank" rel="noreferrer" onClick={handleAssinar}
+    <a href={checkoutUrl} target="_blank" rel="noreferrer" onClick={handleAssinar} data-ph-pro={`ponte-${origem}`}
       style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 6, width: "100%", boxSizing: "border-box", borderRadius: 8, padding: "13px 18px", fontFamily: "'DM Sans',sans-serif", fontSize: 14, fontWeight: 700, textDecoration: "none", transition: `all ${MOTION.fast}`,
         ...(destaque
           ? { color: C.bg, background: `linear-gradient(135deg,${C.gold},${C.gB})`, border: "none" }
@@ -1604,6 +1606,7 @@ function AssessResult({ prof, overall, maxD, minD, scores, saving, saveError, on
   useEffect(() => {
     if (!userId) return;
     supabase.from("page_events").insert({ user_id: userId, event_type: "assessment_result_viewed", tab_name: "assess" }).then(() => {}, () => {});
+    track("perfil_visto");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1713,6 +1716,10 @@ function Assess({ profile, user, onDone }) {
   const trackAssess = (eventType, metadata) => {
     if (!profile?.id) return;
     supabase.from("page_events").insert({ user_id: profile.id, event_type: eventType, tab_name: "assess", metadata: metadata || null }).then(() => {}, () => {});
+    // Funil no PostHog: início do diagnóstico e cada pergunta respondida (mostra onde a pessoa para).
+    if (eventType === "assessment_started") track("diagnostico_iniciado", { retomado: false });
+    else if (eventType === "assessment_resumed") track("diagnostico_iniciado", { retomado: true, etapa: metadata?.resumedAtStep ?? null });
+    else if (eventType === "assessment_step_completed") track("diagnostico_pergunta_respondida", { etapa: metadata?.step ?? null, pergunta: metadata?.questionId ?? null, total: QS.length });
   };
 
 
@@ -4793,7 +4800,7 @@ if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
           <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 32, fontWeight: 700, color: C.txt, lineHeight: 1 }}>R$39,90</div>
           <div style={{ fontFamily: "'DM Sans'", fontSize: 11, color: C.txL, marginBottom: 16 }}>/mês</div>
           <div style={{ fontFamily: "'DM Sans'", fontSize: 11, color: C.txM, marginBottom: 16, lineHeight: 1.5 }}>Cancele quando quiser</div>
-          <button onClick={() => window.open(buildStripeCheckoutUrl(STRIPE.checkoutUrl, user), "_blank")} style={{ width: "100%", background: C.w06, border: `1px solid ${C.brd}`, color: C.txt, borderRadius: 8, padding: "10px 0", fontFamily: "'DM Sans'", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Assinar mensal</button>
+          <button onClick={() => { track("pro_clicado", { origem: "upgrade-mensal" }); window.open(buildStripeCheckoutUrl(STRIPE.checkoutUrl, user), "_blank"); }} style={{ width: "100%", background: C.w06, border: `1px solid ${C.brd}`, color: C.txt, borderRadius: 8, padding: "10px 0", fontFamily: "'DM Sans'", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>Assinar mensal</button>
           <button onClick={() => { setShowUpgrade(false); openAccessKey(); }} style={{ width:"100%", background:"none", border:"none", fontFamily:"'DM Sans'", fontSize:11, color:C.txL, cursor:"pointer", textDecoration:"underline", marginTop:4 }}>Tenho uma chave de acesso</button>
         </div>
         <div style={{ background: `${C.gold}10`, border: `1.5px solid ${C.gold}`, borderRadius: 12, padding: 20, textAlign: "center", position: "relative" }}>
@@ -4802,7 +4809,7 @@ if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
           <div style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 32, fontWeight: 700, color: C.gold, lineHeight: 1 }}>R$399</div>
           <div style={{ fontFamily: "'DM Sans'", fontSize: 11, color: C.txM, marginBottom: 4 }}>/ano · R$33,25/mês</div>
           <div style={{ fontFamily: "'DM Sans'", fontSize: 10, color: C.txL, marginBottom: 16, lineHeight: 1.5 }}>Economia de R$79,80 vs mensal</div>
-          <button onClick={() => window.open(buildStripeCheckoutUrl(STRIPE.checkoutUrl, user), "_blank")} style={{ width: "100%", background: C.gold, border: "none", color: "#0d0d0f", borderRadius: 8, padding: "10px 0", fontFamily: "'DM Sans'", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Assinar anual ⚡</button>
+          <button onClick={() => { track("pro_clicado", { origem: "upgrade-anual" }); window.open(buildStripeCheckoutUrl(STRIPE.checkoutUrl, user), "_blank"); }} style={{ width: "100%", background: C.gold, border: "none", color: "#0d0d0f", borderRadius: 8, padding: "10px 0", fontFamily: "'DM Sans'", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Assinar anual ⚡</button>
         </div>
       </div>
       <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 10, padding: 14 }}>
@@ -6716,6 +6723,14 @@ function Auth({ onAuth, initialMode = "signup" }) {
   const [forgotBusy, setForgotBusy] = useState(false);
   const [forgotMsg, setForgotMsg] = useState("");
 
+  // Funil no PostHog: a pessoa abriu a tela de criar conta (uma vez por tela).
+  const cadastroVistoRef = useRef(false);
+  useEffect(() => {
+    if (mode !== "signup" || cadastroVistoRef.current) return;
+    cadastroVistoRef.current = true;
+    track("cadastro_iniciado");
+  }, [mode]);
+
 
   const sendResetEmail = async () => {
     if (!forgotEmail) { setForgotMsg("Informe seu email."); return; }
@@ -6757,6 +6772,11 @@ function Auth({ onAuth, initialMode = "signup" }) {
         if (data?.user) {
           supabase.from("page_events").insert({ user_id: data.user.id, event_type: "signup_completed", tab_name: "auth", metadata: origem ? { origem } : null }).then(() => {}, () => {});
           trackSignupConversion(data.user);
+          // PostHog: só conta cadastro novo (e-mail que já tinha conta volta sem identidades).
+          if (!(Array.isArray(data.user.identities) && data.user.identities.length === 0)) {
+            identifyUser(data.user.id);
+            track("cadastro_concluido");
+          }
         }
         // O aceite LGPD é gravado no servidor pelo gatilho handle_new_user,
         // de forma confiável independente de haver sessão ativa neste momento
@@ -6977,6 +6997,7 @@ function App() {
     // Verificar sessão atual ao iniciar
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
+        identifyUser(session.user.id);
         setUser(session.user);
         loadUserData(session.user.id);
       } else {
@@ -6993,6 +7014,9 @@ function App() {
         return;
       }
       if (event === "SIGNED_OUT" || !session) {
+        // Só zera a medição numa saída de verdade; visitante sem conta mantém o mesmo id
+        // (é ele que liga a página de pergunta ao cadastro no funil).
+        if (event === "SIGNED_OUT") resetUser();
         setUser(null); setProfile(null); setAssessment(null);
         localStorage.clear();
         setState("landing");
@@ -7004,6 +7028,7 @@ function App() {
           const rest = qs.toString();
           window.history.replaceState({}, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
         }
+        identifyUser(session.user.id);
         setUser(session.user);
         loadUserData(session.user.id);
       }
@@ -7236,6 +7261,7 @@ function App() {
       overall: result.overall,
       profile_key: result.profileKey,
     });
+    track("diagnostico_concluido", { perfil: result.profileKey, pontuacao: result.overall });
     setAssessment(result);
     setState("app");
     // Auto-aplicar chave pendente (de URL param ou onboarding)
