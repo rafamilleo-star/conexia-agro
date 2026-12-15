@@ -1,10 +1,17 @@
+import { initSentry, Sentry } from './lib/sentry.js'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
+import ErrorFallback from './components/ErrorFallback.jsx'
+
+// Liga o Sentry antes de tudo, para pegar erros desde o primeiro carregamento.
+initSentry()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <App />
+    <Sentry.ErrorBoundary fallback={({ eventId }) => <ErrorFallback eventId={eventId} />}>
+      <App />
+    </Sentry.ErrorBoundary>
   </React.StrictMode>
 )
 
