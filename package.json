@@ -9,8 +9,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@sentry/react": "^10.78.1",
     "@supabase/supabase-js": "^2.45.0",
     "lucide-react": "^0.263.0",
+    "posthog-js": "^1.462.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "recharts": "^2.10.0",
@@ -18,6 +20,7 @@
     "web-push": "^3.6.7"
   },
   "devDependencies": {
+    "@sentry/vite-plugin": "^4.9.1",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
