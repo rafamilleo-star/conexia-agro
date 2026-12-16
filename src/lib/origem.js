@@ -17,3 +17,15 @@ export function getOrigem() {
     return null;
   }
 }
+
+// O app limpa o localStorage quando não há sessão (inclusive na primeira visita de quem
+// chega pelo anúncio). Sem esta exceção, a origem gravada por /origem.js era apagada
+// antes do cadastro, e as contas novas ficavam sem gclid, UTM e palavra-chave.
+export function clearStorageKeepingOrigem() {
+  let saved = null;
+  try { saved = window.localStorage.getItem(KEY); } catch { saved = null; }
+  try { window.localStorage.clear(); } catch { /* sem localStorage */ }
+  if (saved) {
+    try { window.localStorage.setItem(KEY, saved); } catch { /* sem localStorage */ }
+  }
+}

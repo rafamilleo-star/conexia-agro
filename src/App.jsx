@@ -22,7 +22,7 @@ import { C, MOTION, TYPE, ADMIN_EMAIL, ENABLE_ADMIN_TOOLS, isAdmin } from "./uti
 import { BRAND } from "./config/brand";
 import { trackSignupConversion } from "./lib/googleAds";
 import { track, identifyUser, resetUser } from "./lib/analytics";
-import { getOrigem } from "./lib/origem";
+import { getOrigem, clearStorageKeepingOrigem } from "./lib/origem";
 import { DIMS, QS, SEGMENTS, OBJECTIVES, UFS, CATS, ITYPES, SENTS } from "./data/constants";
 import { buildTaskMicroresponse, buildMetaMicroresponse } from "./lib/evolutionCopy";
 import DannaLive from "./lib/dannaLive";
@@ -7028,7 +7028,9 @@ function App() {
         // (é ele que liga a página de pergunta ao cadastro no funil).
         if (event === "SIGNED_OUT") resetUser();
         setUser(null); setProfile(null); setAssessment(null);
-        localStorage.clear();
+        // Limpa o navegador, mas mantém a origem do visitante (anúncio, UTM, primeira página),
+        // que o cadastro precisa ler. Este bloco roda em toda visita sem login.
+        clearStorageKeepingOrigem();
         setState("landing");
       }
       if (event === "SIGNED_IN" && session?.user) {
