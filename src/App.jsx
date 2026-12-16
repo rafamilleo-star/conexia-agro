@@ -3082,6 +3082,11 @@ function CRM({ profile, assessment, onReset, user, onProfileUpdate }) {
   // Reversão imediata sem novo deploy: ?conexia_classic=1
   const conexiaNewHome = new URLSearchParams(window.location.search).get('conexia_classic') !== '1';
   const [dannaIaSection, setDannaIaSection] = useState('insights');
+  // Pedido de uma única vez vindo do botão "Preparar" da Home: abre o
+  // briefing pré-contato já com esta pessoa. A AbaIA consome o pedido e ele
+  // é apagado, para que abrir Insights pelo menu depois não herde a seleção.
+  const [prepareContactId, setPrepareContactId] = useState(null);
+  useEffect(() => { if (view !== 'insights') setPrepareContactId(null); }, [view]);
   const [orgOverview, setOrgOverview] = useState(null);
   const [orgOverviewLoading, setOrgOverviewLoading] = useState(false);
   const [orgOverviewError, setOrgOverviewError] = useState("");
@@ -4247,7 +4252,12 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         showMetrics={isMetricsAdmin}
         onFirstPerson={() => setView('startNetwork')}
         onPerson={(id) => { setSelId(id); setRedeSubTab('pessoas'); setView('contacts'); }}
-        onPrepare={(id) => { setSelId(id); setRedeSubTab('pessoas'); setView('contacts'); }}
+        onPrepare={(id) => {
+if (!id) return;
+setPrepareContactId(id);
+setInsightsSubTab('ia');
+setView('insights');
+        }}
         onRegister={(id) => {
 if (!id) return;
 setSelId(id);
@@ -5663,7 +5673,7 @@ ${MENTORIA_LINK || true ? `
           <button key={t.id} onClick={() => setInsightsSubTab(t.id)} style={{ background: insightsSubTab === t.id ? C.gD : "transparent", border: `1px solid ${insightsSubTab === t.id ? C.gL : C.brd}`, borderRadius: 8, padding: "7px 14px", fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 600, color: insightsSubTab === t.id ? C.gold : C.txM, cursor: "pointer" }}>{t.label}</button>
         ))}
       </div>
-      {insightsSubTab === "ia" && <AbaIA key={`ia-${user?.id}`} userId={user?.id} contacts={cts} interactions={its} assessment={assessment} profile={profile} pf={pf} isPro={isPro} openAccessKey={openAccessKey} initialSection={dannaIaSection} />}
+      {insightsSubTab === "ia" && <AbaIA key={`ia-${user?.id}`} userId={user?.id} contacts={cts} interactions={its} assessment={assessment} profile={profile} pf={pf} isPro={isPro} openAccessKey={openAccessKey} initialSection={prepareContactId ? 'briefing' : dannaIaSection} initialContactId={prepareContactId} onInitialContactConsumed={() => setPrepareContactId(null)} />}
       {insightsSubTab === "plano" && renderPlan()}
       {insightsSubTab === "report" && renderReport()}
     </div>

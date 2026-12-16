@@ -1,5 +1,5 @@
 import ContactCaptureCard from './ContactCaptureCard.jsx';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { C } from "../utils/theme.js";
 import { BRAND } from "../config/brand";
 import { buildContextCard } from "../../shared/contextCard.js";
@@ -22,7 +22,7 @@ function sanitizeInsightText(text) {
     .trim();
 }
 
-export function AbaIA({ userId, contacts, interactions, assessment, profile, pf, isPro, openAccessKey, initialSection = 'insights' }) {
+export function AbaIA({ userId, contacts, interactions, assessment, profile, pf, isPro, openAccessKey, initialSection = 'insights', initialContactId = null, onInitialContactConsumed }) {
   const [secao, setSecao] = useState(['insights', 'metas', 'briefing', 'agenda'].includes(initialSection) ? initialSection : 'insights');
   const [selContact, setSelContact] = useState(null);
 
@@ -42,6 +42,11 @@ export function AbaIA({ userId, contacts, interactions, assessment, profile, pf,
   const [briefing, setBriefing] = useState(null);
   const [briefLoading, setBriefLoading] = useState(false);
   const [briefErr, setBriefErr] = useState(null);
+  // Cada geração de briefing recebe um número. Resposta que chega depois de
+  // outra seleção (ou do "Voltar") é descartada e não sobrescreve a tela.
+  const briefReq = useRef(0);
+  // Pedido do botão "Preparar" da Home já atendido nesta montagem.
+  const preparedFor = useRef(null);
 
   useEffect(() => {
     publishDannaWorkspace(userId, 'ai_view', { section: secao, insights, goals: aiGoals,
@@ -262,6 +267,10 @@ Sem texto extra.`;
 
   // ── Gerar Briefing ──────────────────────────────────────
   const generateBriefing = async (contact) => {
+    // Evita uma segunda chamada à IA para a mesma pessoa enquanto a primeira
+    // ainda está em andamento (duplo toque, abertura automática pelo Preparar).
+    if (briefLoading && selContact?.id === contact.id) return;
+    const reqId = ++briefReq.current;
     setSelContact(contact);
     setBriefing(null);
     setBriefErr(null);
@@ -336,6 +345,7 @@ Sem texto extra. Seja específico e use os dados reais.`;
         body: JSON.stringify({ prompt, maxTokens: 1400 })
       });
       const data = await res.json();
+      if (reqId !== briefReq.current) return;
       if (!res.ok) {
         const motivo = data?.error?.message || data?.error || `HTTP ${res.status}`;
         setBriefErr(`Falha na IA (${res.status}): ${motivo}`);
@@ -358,10 +368,24 @@ Sem texto extra. Seja específico e use os dados reais.`;
         setBriefErr(`A IA respondeu, mas sem o formato esperado. Resposta bruta (${text.length} chars): "${text.slice(0, 200) || '(vazio)'}"`);
       }
     } catch(e) {
+      if (reqId !== briefReq.current) return;
       setBriefErr('Erro: ' + e.message);
     }
-    setBriefLoading(false);
+    if (reqId === briefReq.current) setBriefLoading(false);
   };
+
+  // Botão "Preparar" da Home: abre o briefing já com a pessoa recomendada e
+  // gera o briefing uma única vez. Para quem não é PRO, a seção mostra o
+  // bloqueio de sempre e nenhuma chamada à IA é feita.
+  useEffect(() => {
+    if (initialContactId == null || preparedFor.current === initialContactId) return;
+    const contact = contacts.find(c => String(c.id) === String(initialContactId));
+    if (!contact && !contacts.length) return; // espera os contatos carregarem
+    preparedFor.current = initialContactId;
+    onInitialContactConsumed?.();
+    setSecao('briefing');
+    if (contact && isPro) generateBriefing(contact);
+  }, [initialContactId, contacts, isPro]);
 
   const urgColor = { alta: C.cor, media: C.amb, baixa: C.grn };
 
@@ -560,7 +584,7 @@ Sem texto extra. Seja específico e use os dados reais.`;
           {/* Briefing gerado */}
           {selContact && (
             <div>
-              <button onClick={() => { setSelContact(null); setBriefing(null); setBriefErr(null); }}
+              <button onClick={() => { briefReq.current += 1; setSelContact(null); setBriefing(null); setBriefErr(null); setBriefLoading(false); }}
                 style={{ background: 'none', border: 'none', fontFamily: "'DM Sans'", fontSize: 12, color: C.txL, cursor: 'pointer', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 6 }}>
                 ← Voltar para contatos
               </button>
