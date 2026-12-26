@@ -479,6 +479,11 @@ function TeamDimensionRadar({ observation, size = 128 }) {
 function Onboard({ onDone, initialKey = "", authEmail = "", authName = "" }) {
   const initialName = String(authName || "").trim();
   const [phase, setPhase] = useState("intro"); // intro | interview | review
+  // Dez/2026: o caminho padrão virou o formulário curto (phase "review" com
+  // quickForm = true). A conversa por voz com a Danna continua como opção.
+  // Motivo: desde o anúncio, 5 de 7 contas novas pararam na conversa (voz
+  // que não começa, ou a Danna recusando "não tenho empresa" em loop).
+  const [quickForm, setQuickForm] = useState(false);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
@@ -750,6 +755,8 @@ REGRAS:
 - se for irrelevante ou impossível extrair com segurança, intent="other";
 - confidence deve ser "high", "medium" ou "low";
 - accepted=true somente quando você pode armazenar o dado com segurança;
+- company é opcional: se a pessoa disser que não tem empresa, que estuda, que é
+  autônoma ou que não trabalha, intent="skip" (não insista na pergunta);
 - para company, role e name, "value" deve conter apenas o dado limpo extraído,
   não a frase inteira;
 - para segment, normalizedValue deve ser exatamente um valor da lista de segmentos;
@@ -1024,8 +1031,20 @@ const askCurrentQuestion = () => {
     beginListeningRef.current?.();
   });
 };
+  const goQuickForm = () => {
+    stopListening();
+    try { window.speechSynthesis?.cancel(); } catch {}
+    setSpeaking(false);
+    setQuickForm(true);
+    setError("");
+    setPhase("review");
+    track("onboarding_modo", { modo: "formulario" });
+  };
+
   const startInterview = () => {
   questionIndexRef.current = 0;
+  setQuickForm(false);
+  track("onboarding_modo", { modo: "conversa" });
 
   setPhase("interview");
   setQuestionIndex(0);
@@ -1113,9 +1132,12 @@ const askCurrentQuestion = () => {
             margin: "0 auto 22px",
             maxWidth: 360,
           }}>
-            A Danna conversa com você, interpreta as respostas e organiza o essencial. Se algo não estiver claro, ela pergunta antes de salvar.
+            Conte o essencial em 30 segundos e siga para o seu diagnóstico. Se preferir, a Danna faz as mesmas perguntas numa conversa por voz.
           </p>
-          <Btn full onClick={startInterview}>Começar conversa</Btn>
+          <Btn full onClick={goQuickForm}>Preencher em 30 segundos →</Btn>
+          <div style={{ marginTop: 10 }}>
+            <Btn full variant="ghost" onClick={startInterview}>Prefiro conversar com a Danna</Btn>
+          </div>
         </div>
       </div>
     );
@@ -1287,6 +1309,14 @@ const askCurrentQuestion = () => {
               Escrever
             </Btn>
 
+            <Btn
+              variant="ghost"
+              onClick={goQuickForm}
+              disabled={processingAnswer}
+            >
+              Preencher sem conversa
+            </Btn>
+
             {useText && (
               <Btn
                 onClick={submitTypedAnswer}
@@ -1347,7 +1377,7 @@ const askCurrentQuestion = () => {
           color: C.txt,
           margin: "12px 0 6px",
         }}>
-          Foi isso que eu entendi.
+          {quickForm ? "Conte o essencial." : "Foi isso que eu entendi."}
         </h2>
 
         <p style={{
@@ -1357,12 +1387,14 @@ const askCurrentQuestion = () => {
           lineHeight: 1.55,
           margin: "0 0 18px",
         }}>
-          A Danna já organizou as respostas. Ajuste qualquer coisa antes de continuarmos.
+          {quickForm
+            ? "Só a sua função é obrigatória. O resto ajuda a personalizar o seu plano de 4 semanas."
+            : "A Danna já organizou as respostas. Ajuste qualquer coisa antes de continuarmos."}
         </p>
 
         <Inp label="Como devo te chamar" value={form.name} onChange={v => updateField("name", v)} />
-        <Inp label="Empresa" value={form.company} onChange={v => updateField("company", v)} />
-        <Inp label="Cargo / função" value={form.role} onChange={v => updateField("role", v)} />
+        <Inp label="Empresa (opcional)" value={form.company} onChange={v => updateField("company", v)} />
+        <Inp label="Cargo / função" value={form.role} onChange={v => updateField("role", v)} placeholder="Ex.: agrônomo, consultor, produtor, estudante" />
 
         <div style={{ marginBottom: 14 }}>
           <div style={{
@@ -1457,15 +1489,21 @@ const askCurrentQuestion = () => {
         )}
 
         <div style={{ display: "flex", gap: 8 }}>
-          <Btn variant="ghost" onClick={() => {
-            setPhase("interview");
-            setQuestionIndex(0);
-            setError("");
-            setUseText(true);
-          }}>
-            Rever conversa
-          </Btn>
-          <Btn onClick={finish}>Está certo →</Btn>
+          {quickForm ? (
+            <Btn variant="ghost" onClick={startInterview}>
+              Conversar com a Danna
+            </Btn>
+          ) : (
+            <Btn variant="ghost" onClick={() => {
+              setPhase("interview");
+              setQuestionIndex(0);
+              setError("");
+              setUseText(true);
+            }}>
+              Rever conversa
+            </Btn>
+          )}
+          <Btn onClick={finish}>{quickForm ? "Ir para o diagnóstico →" : "Está certo →"}</Btn>
         </div>
       </div>
     </div>
@@ -1690,7 +1728,7 @@ function AssessResult({ prof, overall, maxD, minD, scores, saving, saveError, on
 }
 
 
-function Assess({ profile, user, onDone }) {
+function Assess({ profile, user, onPersist, onEnter }) {
   // ── Rascunho persistente (retomada entre sessões/dispositivos) ──
   // Restaura de profile.assessment_draft/assessment_draft_step no primeiro
   // render — não localStorage, porque precisa sobreviver a troca de
@@ -1698,7 +1736,9 @@ function Assess({ profile, user, onDone }) {
   const hadDraft = !!(profile?.assessment_draft && Object.keys(profile.assessment_draft).length > 0);
   const [qi, setQi] = useState(() => (hadDraft ? (profile.assessment_draft_step || 0) : 0));
   const [ans, setAns] = useState(() => (hadDraft ? profile.assessment_draft : {}));
-  const [done, setDone] = useState(false);
+  // Quem já respondeu as 12 perguntas e saiu antes de salvar volta direto
+  // para o resultado (que agora se salva sozinho), em vez da última pergunta.
+  const [done, setDone] = useState(() => hadDraft && QS.every(qq => profile.assessment_draft?.[qq.id] != null));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [showHelp, setShowHelp] = useState(false);
@@ -1755,16 +1795,42 @@ function Assess({ profile, user, onDone }) {
   };
 
 
+  // Salvamento automático: assim que o resultado aparece, o diagnóstico vai
+  // para o banco, sem esperar o toque no botão. Uma única gravação por
+  // resultado: o botão reaproveita a mesma promessa (ou a refaz, se falhou).
+  const resultRef = useRef(null);
+  const persistRef = useRef(null);
+  const buildResult = () => {
+    if (!resultRef.current) {
+      resultRef.current = { scores, overall, profileKey: pKey, profileName: prof.name, createdAt: new Date().toISOString(), answers: ans };
+    }
+    return resultRef.current;
+  };
+  const persistOnce = () => {
+    if (!persistRef.current) {
+      persistRef.current = onPersist(buildResult()).catch((e) => {
+        persistRef.current = null; // permite nova tentativa pelo botão
+        throw e;
+      });
+    }
+    return persistRef.current;
+  };
+  useEffect(() => {
+    if (!done) return;
+    persistOnce().catch((e) => console.error("[Assess] salvamento automático falhou (o botão tenta de novo):", e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done]);
+
   const save = async () => {
     if (savingRef.current) return; // evita duplo-clique criar registros duplicados
     savingRef.current = true;
     setSaving(true);
     setSaveError(null);
     try {
-      const result = { scores, overall, profileKey: pKey, profileName: prof.name, createdAt: new Date().toISOString(), answers: ans };
-      await onDone(result);
-      // Sucesso: mantém o guard travado de propósito — a navegação para o
-      // app acontece dentro de onDone, então não deve haver novo envio.
+      await persistOnce();
+      onEnter(buildResult());
+      // Sucesso: mantém o guard travado de propósito — onEnter já levou
+      // para o app, então não deve haver novo envio.
     } catch (e) {
       // Erro real: libera o guard para o usuário poder tentar de novo, sem
       // perder as respostas (ans/qi continuam intactos no estado).
@@ -7188,7 +7254,12 @@ function App() {
   };
 
 
-  const handleAssess = async (result) => {
+  // O diagnóstico é salvo em duas etapas separadas:
+  //  • persistAssessment: grava no banco. Roda sozinho assim que o resultado
+  //    aparece na tela (antes, só gravava ao tocar em "Começar a semana 1" —
+  //    quem lia o perfil e saía ficava sem nada salvo).
+  //  • enterAppAfterAssess: leva para o app. Roda no toque do botão.
+  const persistAssessment = async (result) => {
     const scores = result.scores;
     const fullScores = { ...scores, profileKey: result.profileKey, profileName: result.profileName, overall: result.overall };
 
@@ -7274,6 +7345,10 @@ function App() {
       profile_key: result.profileKey,
     });
     track("diagnostico_concluido", { perfil: result.profileKey, pontuacao: result.overall });
+  };
+
+
+  const enterAppAfterAssess = (result) => {
     setAssessment(result);
     setState("app");
     // Auto-aplicar chave pendente (de URL param ou onboarding)
@@ -7422,7 +7497,7 @@ function App() {
           }
         />
       )}
-      {state === "assess"       && user && <Assess profile={profile} user={user} onDone={handleAssess} />}
+      {state === "assess"       && user && <Assess profile={profile} user={user} onPersist={persistAssessment} onEnter={enterAppAfterAssess} />}
       {state === "app"          && user && <CRM profile={profile} assessment={assessment} onReset={handleLogout} user={user} onProfileUpdate={(updated) => setProfile(prev => ({ ...(prev || {}), ...updated }))} />}
     </>
   );
