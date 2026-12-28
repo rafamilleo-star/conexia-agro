@@ -6,6 +6,11 @@ import { relationshipMomentum } from '../shared/priorityEngine.js';
 import { answerDannaReadIntent, DANNA_READ_INTENTS } from './_lib/dannaKnowledge.js';
 import { loadCaptureContacts, signedProposal, saveCapture, extractPhotoContent, exportGoogleContact, escolhaConversa } from './_lib/contactCapture.js';
 import { handleAgendaCommand, registrarCompromisso } from './_lib/agendaWhatsapp.js';
+import {
+  GROUP_PENDING_INTENT, collectParticipantNames, resolveParticipants, mergeInteractionIntents,
+  parseNewPersonAnswer, parseAmbiguousChoice, questionFor, buildGroupConfirmation, eventHeadline,
+  eventDescription, registerInteractionFor, newGroupId,
+} from './_lib/multiPersonInteraction.js';
 
 function photoProposalMessage(item) {
   const c = item.candidate;
@@ -259,7 +264,15 @@ sabe sobre um contato (passado ou fato presente, não uma tarefa futura). Vale t
 ("liguei pro André, foi ótimo") quanto pra comandos diretos ("cadastra que o André foi promovido",
 "anota que falei com a Bia sobre o projeto X"). Se o usuário mencionar um contato + alguma informação/
 novidade/assunto sobre ele, é register_interaction — mesmo sem palavras como "liguei" ou "conversei".
-Preencha fields.note resumindo a informação central.
+Preencha fields.note resumindo a informação central (tema, produto, próximo passo — não só o nome).
+
+VÁRIAS PESSOAS NO MESMO ENCONTRO — se a mensagem citar mais de uma pessoa que participou da mesma
+reunião/conversa (ex.: "reunião com Ana Souza, Pedro Lima e Carla Dias sobre o projeto X"), retorne UMA
+única ação register_interaction (nunca uma por pessoa), com fields.contact_names = lista com TODAS as pessoas
+citadas, cada uma escrita como veio na mensagem (só pessoas: nada de empresa, produto, lugar ou o próprio
+usuário), e fields.contact_name = a primeira da lista. Vale também para pessoas que não estão na lista de
+contatos acima — o sistema pergunta depois. Preencha fields.subject com o assunto do encontro em até 8
+palavras (ex.: "projeto X e orçamento 2027"), ou null.
 
 SCHEDULE_ACTION — use quando o usuário está pedindo pra ANOTAR/AGENDAR/MARCAR/LEMBRAR algo que ELE AINDA
 PRECISA FAZER no futuro em relação a um contato, com ou sem prazo. Isso vale tanto pra relatos em 1ª pessoa
@@ -385,6 +398,8 @@ FORMATO 1 — uma intenção só:
   "confidence": 0.0 a 1.0,
   "fields": {
     "contact_name": string ou null,
+    "contact_names": ["todas as pessoas citadas no mesmo encontro"] ou null,
+    "subject": string ou null,
     "sentiment": "positivo" | "neutro" | "negativo" | null,
     "note": string ou null,
     "next_action": string ou null,
@@ -610,7 +625,7 @@ async function setPendingAction(userId, intent, data) {
   await sb(`whatsapp_pending_actions?user_id=eq.${userId}`, { method: 'DELETE' }).catch(() => {});
   await sb('whatsapp_pending_actions', {
     method: 'POST',
-    body: JSON.stringify({ user_id: userId, intent, data: data || {}, ...(intent === 'meeting_followup' ? { expires_at: new Date(Date.now() + 72 * 3600000).toISOString() } : {}) }),
+    body: JSON.stringify({ user_id: userId, intent, data: data || {}, ...(intent === 'meeting_followup' ? { expires_at: new Date(Date.now() + 72 * 3600000).toISOString() } : intent === GROUP_PENDING_INTENT ? { expires_at: new Date(Date.now() + 24 * 3600000).toISOString() } : {}) }),
   }).catch((e) => console.error('[whatsapp-webhook] falha ao gravar ação pendente:', e.message));
 }
 async function clearPendingAction(userId) {
@@ -1105,7 +1120,7 @@ export async function handleSharedContactData(
 
 // Cria o contato de fato — reaproveitado tanto no cadastro direto (1 mensagem
 // com dados suficientes) quanto no fluxo de esclarecimento (nome veio depois).
-async function createContactFromWhatsapp(userId, { contact_name, company, role, category, how_met, hobbies, birthday, contact_email, whatsapp }) {
+async function createContactFromWhatsapp(userId, { contact_name, company, role, category, how_met, hobbies, birthday, contact_email, whatsapp, momento_atual }) {
   const contact = await sb('contacts', {
     method: 'POST',
     body: JSON.stringify({
@@ -1128,6 +1143,10 @@ async function createContactFromWhatsapp(userId, { contact_name, company, role, 
       // têm telefone disponível, então simplesmente não passam este campo
       // — comportamento deles não muda.
       whatsapp: whatsapp || null,
+      // "É importante para você acompanhar?" respondido com sim: marca a
+      // pergunta de relevância "Faz sentido para meu momento atual?" com 10.
+      // As outras três ficam para o usuário preencher no app.
+      ...(Number.isFinite(momento_atual) ? { momento_atual } : {}),
     }),
   });
   return contact?.[0] || null;
@@ -1643,16 +1662,121 @@ if (pending?.intent === 'meeting_followup') {
     // Ambíguo: mesma lógica dos blocos de calendário acima, cai no fluxo normal.
   }
 
+  // 2.85 Perguntas que sobraram de uma interação com várias pessoas: quem não
+  // está na rede (cadastrar?) ou tem nome ambíguo (qual deles?). Resposta
+  // fora do esperado cai no fluxo normal, sem apagar a pergunta.
+  if (pending?.intent === GROUP_PENDING_INTENT) {
+    const handled = await handleGroupFollowup(userIdProfile, pending.data || {}, text, contacts || [], number, sendReply);
+    if (handled) return;
+  }
+
   // 2.9 Comandos da Agenda (tarefa:, tarefas, feita:) — determinísticos, sem IA
   if (await handleAgendaCommand({ userId: userIdProfile, text, sendReply, number })) return;
 
   // 3. Entende a intenção da mensagem (pode haver mais de uma ação na mesma mensagem)
-  const intentDataList = await analyzeIntent(text, contacts || [], focusContact);
+  // A IA às vezes devolve uma register_interaction por pessoa do mesmo
+  // encontro: junta em uma só para gravar um evento e mandar uma resposta.
+  const intentDataList = mergeInteractionIntents(await analyzeIntent(text, contacts || [], focusContact));
 
   // 4. Executa cada ação identificada, na ordem em que vieram
   for (const intentData of intentDataList) {
-    await executeIntent(intentData, { userIdProfile, contacts, number, sendReply, text, firstName, isPro });
+    await executeIntent(intentData, { userIdProfile, contacts, number, sendReply, text, firstName, isPro, messageId });
   }
+}
+
+// ── Interação com várias pessoas ──────────────────────────────
+// Grava uma interação por pessoa encontrada na rede, todas no mesmo grupo,
+// e deixa pendente quem não está na rede ou tem nome ambíguo.
+async function registerGroupInteraction(intentData, names, { userIdProfile, contacts, number, sendReply, text, messageId }) {
+  const { matched, ambiguous, missing } = resolveParticipants(names, contacts);
+  const byName = new Map();
+  for (const n of names) {
+    const amb = ambiguous.find(a => a.name === n);
+    if (amb) { byName.set(n, { kind: 'ambiguous', name: n, candidates: amb.candidates }); continue; }
+    if (missing.find(m => m.name === n)) byName.set(n, { kind: 'new', name: n });
+  }
+  const queue = names.map(n => byName.get(n)).filter(Boolean);
+  const participantNames = names.map(n => resolveParticipants([n], contacts).matched[0]?.name || n);
+
+  const event = {
+    groupId: newGroupId(),
+    messageId: messageId || null,
+    type: intentData.interaction_type || 'reuniao',
+    sentiment: intentData.sentiment || 'positivo',
+    description: eventDescription({ note: intentData.note, text, participantNames }),
+    next_action: intentData.next_action || null,
+    next_action_date: intentData.next_action_date || null,
+  };
+  const headline = eventHeadline(event.type, intentData.subject || null);
+
+  const registered = [];
+  for (const c of matched) {
+    try {
+      await registerInteractionFor(sb, { userId: userIdProfile, contactId: c.id, event });
+      registered.push(c.name);
+    } catch (e) {
+      console.error('[whatsapp-webhook] falha ao registrar interação em grupo:', e.message);
+    }
+  }
+
+  if (queue.length) {
+    await setPendingAction(userIdProfile, GROUP_PENDING_INTENT, { event, headline, registered, queue });
+  }
+  if (matched.length === 1 && !queue.length) await setFocusContact(userIdProfile, matched[0].id);
+  await sendReply(number, buildGroupConfirmation({ headline, registeredNames: registered, queue }));
+}
+
+// Resposta à pergunta da vez. Devolve false quando a resposta não é sobre
+// ela (a mensagem segue o fluxo normal).
+async function handleGroupFollowup(userIdProfile, data, text, contacts, number, sendReply) {
+  const queue = Array.isArray(data.queue) ? [...data.queue] : [];
+  const item = queue[0];
+  const event = data.event || {};
+  if (!item) { await clearPendingAction(userIdProfile); return false; }
+
+  let resposta;
+  if (item.kind === 'new') {
+    const ans = parseNewPersonAnswer(text);
+    if (!ans) return false;
+    if (ans === 'no') {
+      resposta = `Combinado, não cadastrei *${item.name}*. A reunião fica registrada só para os outros.`;
+    } else {
+      const important = ans === 'yes_important';
+      let contato = findExistingContactByName(contacts, item.name);
+      if (!contato) {
+        contato = await createContactFromWhatsapp(userIdProfile, {
+          contact_name: item.name,
+          how_met: 'Cadastrado via WhatsApp (reunião registrada)',
+          ...(important ? { momento_atual: 10 } : {}),
+        });
+      }
+      if (!contato) {
+        await sendReply(number, `Deu um problema cadastrando *${item.name}*. Tente de novo em instantes, ou cadastre pelo app.`);
+        return true;
+      }
+      await registerInteractionFor(sb, { userId: userIdProfile, contactId: contato.id, event });
+      resposta = `✅ *${contato.name}* entrou na sua rede${important ? ' com a marcação de importante para acompanhar,' : ''} e a reunião foi registrada também.${APP_ENRICHMENT_NUDGE}`;
+    }
+  } else {
+    const choice = parseAmbiguousChoice(text, item.candidates || []);
+    if (!choice) return false;
+    if (choice === 'none') {
+      resposta = `Combinado, não registrei para *${item.name}*.`;
+    } else {
+      await registerInteractionFor(sb, { userId: userIdProfile, contactId: choice.id, event });
+      resposta = `✅ Registrado também para *${choice.name}*.`;
+    }
+  }
+
+  queue.shift();
+  if (queue.length) {
+    await setPendingAction(userIdProfile, GROUP_PENDING_INTENT, { ...data, queue });
+    resposta += `\n\n${questionFor(queue[0])}`;
+  } else {
+    await clearPendingAction(userIdProfile);
+  }
+  await sendReply(number, resposta);
+  return true;
 }
 
 // Atualiza qual contato está "em foco" na conversa — chamado sempre que uma
@@ -1763,7 +1887,7 @@ async function askBirthdayCongrats(userId, contact, number, sendReply) {
   await sendReply(number, `🎂 Hoje é aniversário do *${contact.name}*. Você já mandou os parabéns? Responde *sim* que eu registro essa conversa, ou *não* se ainda não mandou.`);
 }
 
-export async function executeIntent(intentData, { userIdProfile, contacts, number, sendReply, text, firstName, isPro }) {
+export async function executeIntent(intentData, { userIdProfile, contacts, number, sendReply, text, firstName, isPro, messageId }) {
   if (DANNA_READ_INTENTS.has(intentData.intent)) {
     try {
       const result = await answerDannaReadIntent(intentData, {
@@ -1813,6 +1937,13 @@ export async function executeIntent(intentData, { userIdProfile, contacts, numbe
   }
 
   if (intentData.intent === 'register_interaction') {
+    // Mais de uma pessoa no mesmo encontro: registra em todas (antes, só a
+    // primeira recebia a interação e as outras eram ignoradas sem aviso).
+    const participantes = collectParticipantNames({ intentData, text, contacts: contacts || [] });
+    if (participantes.length > 1 && !isBirthdayUpdateRequest(text)) {
+      await registerGroupInteraction(intentData, participantes, { userIdProfile, contacts: contacts || [], number, sendReply, text, messageId });
+      return;
+    }
     const candidates = findContactCandidates(contacts, intentData.contact_name);
     if (candidates.length === 0) {
       await sendReply(number, `Não encontrei "${intentData.contact_name || 'esse contato'}" na sua rede. Confere o nome ou cadastra ele primeiro pelo app.`);
