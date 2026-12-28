@@ -11,6 +11,9 @@ import {
   parseNewPersonAnswer, parseAmbiguousChoice, questionFor, buildGroupConfirmation, eventHeadline,
   eventDescription, registerInteractionFor, newGroupId,
 } from './_lib/multiPersonInteraction.js';
+import {
+  BULK_PENDING_INTENT, collectContactNames, planContacts, buildBulkConfirmation, bulkQuestionFor, parseBulkAnswer, tidyName,
+} from './_lib/bulkContactRegistration.js';
 
 function photoProposalMessage(item) {
   const c = item.candidate;
@@ -310,6 +313,10 @@ que conseguir em fields: contact_name, company, role, how_met, e category (chute
 "ponte", "potencial", "dormindo" pelo contexto — null se não der pra saber). Se a mensagem não trouxer o
 nome da pessoa, contact_name fica ausente — NÃO responda unknown por causa disso, responda register_contact
 mesmo assim e liste "contact_name" em missing_fields. O sistema pergunta o nome depois.
+Se o usuário pedir para cadastrar VÁRIAS pessoas de uma vez (lista com um nome por linha, ou nomes separados
+por vírgula), retorne UMA única ação register_contact com fields.contact_names = TODOS os nomes da lista, cada
+um escrito como veio (inclusive os que vieram só com um nome), e fields.contact_name = o primeiro. Nunca
+devolva só o primeiro da lista.
 
 fields.how_met é SÓ a circunstância do encontro — onde/como/através de quem os dois se conheceram (ex.:
 "pedalando num grupo de ciclismo", "indicação do Carlos", "evento da Bayer em 2023"). NUNCA inclua nesse
@@ -625,7 +632,7 @@ async function setPendingAction(userId, intent, data) {
   await sb(`whatsapp_pending_actions?user_id=eq.${userId}`, { method: 'DELETE' }).catch(() => {});
   await sb('whatsapp_pending_actions', {
     method: 'POST',
-    body: JSON.stringify({ user_id: userId, intent, data: data || {}, ...(intent === 'meeting_followup' ? { expires_at: new Date(Date.now() + 72 * 3600000).toISOString() } : intent === GROUP_PENDING_INTENT ? { expires_at: new Date(Date.now() + 24 * 3600000).toISOString() } : {}) }),
+    body: JSON.stringify({ user_id: userId, intent, data: data || {}, ...(intent === 'meeting_followup' ? { expires_at: new Date(Date.now() + 72 * 3600000).toISOString() } : (intent === GROUP_PENDING_INTENT || intent === BULK_PENDING_INTENT) ? { expires_at: new Date(Date.now() + 24 * 3600000).toISOString() } : {}) }),
   }).catch((e) => console.error('[whatsapp-webhook] falha ao gravar ação pendente:', e.message));
 }
 async function clearPendingAction(userId) {
@@ -1670,13 +1677,19 @@ if (pending?.intent === 'meeting_followup') {
     if (handled) return;
   }
 
+  // 2.86 Nomes que ficaram pendentes de um cadastro de vários contatos.
+  if (pending?.intent === BULK_PENDING_INTENT) {
+    const handled = await handleBulkFollowup(userIdProfile, pending.data || {}, text, contacts || [], number, sendReply);
+    if (handled) return;
+  }
+
   // 2.9 Comandos da Agenda (tarefa:, tarefas, feita:) — determinísticos, sem IA
   if (await handleAgendaCommand({ userId: userIdProfile, text, sendReply, number })) return;
 
   // 3. Entende a intenção da mensagem (pode haver mais de uma ação na mesma mensagem)
   // A IA às vezes devolve uma register_interaction por pessoa do mesmo
   // encontro: junta em uma só para gravar um evento e mandar uma resposta.
-  const intentDataList = mergeInteractionIntents(await analyzeIntent(text, contacts || [], focusContact));
+  const intentDataList = mergeInteractionIntents(await analyzeIntent(text, contacts || [], focusContact), 'register_interaction', 'register_contact');
 
   // 4. Executa cada ação identificada, na ordem em que vieram
   for (const intentData of intentDataList) {
@@ -1772,6 +1785,74 @@ async function handleGroupFollowup(userIdProfile, data, text, contacts, number, 
   if (queue.length) {
     await setPendingAction(userIdProfile, GROUP_PENDING_INTENT, { ...data, queue });
     resposta += `\n\n${questionFor(queue[0])}`;
+  } else {
+    await clearPendingAction(userIdProfile);
+  }
+  await sendReply(number, resposta);
+  return true;
+}
+
+// ── Cadastro de vários contatos de uma vez ────────────────────
+async function registerBulkContacts(intentData, names, { userIdProfile, contacts, number, sendReply }) {
+  const { toCreate, existing, queue } = planContacts(names, contacts);
+  const created = [], failed = [];
+  for (const name of toCreate) {
+    try {
+      const det = (intentData.contact_details || []).find(d => normName(d.name) === normName(name)) || {};
+      const c = await createContactFromWhatsapp(userIdProfile, {
+        contact_name: tidyName(name),
+        company: det.company,
+        role: det.role,
+        category: det.category || intentData.category,
+        how_met: det.how_met || intentData.how_met,
+      });
+      if (c) { created.push(c.name); contacts.push(c); } else failed.push(name);
+    } catch (e) {
+      console.error('[whatsapp-webhook] falha no cadastro múltiplo:', e.message);
+      failed.push(name);
+    }
+  }
+  if (queue.length) {
+    await setPendingAction(userIdProfile, BULK_PENDING_INTENT, {
+      queue, category: intentData.category || null, how_met: intentData.how_met || null,
+    });
+  }
+  let msg = buildBulkConfirmation({ created, existing: existing.map(c => c.name), queue, failed });
+  if (created.length) msg += APP_ENRICHMENT_NUDGE;
+  await sendReply(number, msg);
+}
+
+async function handleBulkFollowup(userIdProfile, data, text, contacts, number, sendReply) {
+  const queue = Array.isArray(data.queue) ? [...data.queue] : [];
+  const item = queue[0];
+  if (!item) { await clearPendingAction(userIdProfile); return false; }
+  const ans = parseBulkAnswer(text, item);
+  if (!ans) return false;
+
+  let resposta;
+  if (ans.action === 'skip') {
+    resposta = `Combinado, não cadastrei *${item.name}*.`;
+  } else if (ans.action === 'existing') {
+    resposta = `Certo, *${ans.contact.name}* já está na sua rede. Não dupliquei.`;
+  } else {
+    const nome = tidyName(ans.name);
+    const dup = findExistingContactByName(contacts, nome);
+    if (dup) {
+      resposta = `*${dup.name}* já está na sua rede. Não dupliquei.`;
+    } else {
+      const c = await createContactFromWhatsapp(userIdProfile, { contact_name: nome, category: data.category, how_met: data.how_met });
+      if (!c) {
+        await sendReply(number, `Deu um problema cadastrando *${nome}*. Tente de novo em instantes, ou cadastre pelo app.`);
+        return true;
+      }
+      resposta = `✅ *${c.name}* entrou na sua rede.`;
+    }
+  }
+
+  queue.shift();
+  if (queue.length) {
+    await setPendingAction(userIdProfile, BULK_PENDING_INTENT, { ...data, queue });
+    resposta += `\n\n${bulkQuestionFor(queue[0])}`;
   } else {
     await clearPendingAction(userIdProfile);
   }
@@ -1901,6 +1982,12 @@ export async function executeIntent(intentData, { userIdProfile, contacts, numbe
     return;
   }
   if (intentData.intent === 'register_contact') {
+    // Lista de pessoas na mesma mensagem: cadastra todas (antes, só a primeira).
+    const nomesLista = collectContactNames({ intentData, text });
+    if (nomesLista.length > 1) {
+      await registerBulkContacts(intentData, nomesLista, { userIdProfile, contacts: contacts || [], number, sendReply });
+      return;
+    }
     if (!intentData.contact_name) {
       await setPendingAction(userIdProfile, 'register_contact_missing_name', {
         company: intentData.company || null,
@@ -2110,7 +2197,7 @@ await sendReply(number, `🗓️ Anotado! Próxima ação com *${match.name}*: $
 
   if (intentData.intent === 'help') {
     await sendReply(number,
-      `👋 Oi${firstName ? ', ' + firstName : ''}! Aqui está o que eu faço:\n\n👤 *Cadastrar contato*: "Cadastra a Maria, gerente comercial da Bayer"\n📝 *Registrar interação*: "Liguei para o André hoje, foi positivo"\n🗓️ *Agendar ação futura*: "Preciso enviar a proposta pro André até sexta" (te lembro no dia)\n👥 *Consultar contatos*: "Quem eu não contato há mais tempo?"\n📋 *Próximas ações*: "Minhas próximas ações"\n💚 *Saúde da rede*: "Saúde da minha rede"\n📊 *Perguntas sobre seus dados*: "Quantos contatos são aliados e pontes?", "Quem trabalha na Bayer?"\n\n🔒 *No PRO*:\n🧭 *Briefing antes de uma conversa*: "Me prepara pra falar com a Ana"\n💬 *Assunto da última interação*: "Sobre o que foi minha última conversa com o Caio?"\n🎯 *Como agir com alguém*: "Como devo puxar a conversa com o Caio?"\n🧠 *Insights e recomendações*: "Me dê insights"\n🔍 *Análises sobre sua rede*: "Quais contatos eu deveria priorizar essa semana?"\n\n🎙️ Pode mandar tudo isso por áudio também, funciona igual.`);
+      `👋 Oi${firstName ? ', ' + firstName : ''}! Aqui está o que eu faço:\n\n👤 *Cadastrar contato*: "Cadastra a Maria, gerente comercial da Bayer"\n📇 *Cadastrar vários de uma vez*: "Cadastra" e um nome por linha\n📝 *Registrar interação*: "Liguei para o André hoje, foi positivo"\n🗓️ *Agendar ação futura*: "Preciso enviar a proposta pro André até sexta" (te lembro no dia)\n👥 *Consultar contatos*: "Quem eu não contato há mais tempo?"\n📋 *Próximas ações*: "Minhas próximas ações"\n💚 *Saúde da rede*: "Saúde da minha rede"\n📊 *Perguntas sobre seus dados*: "Quantos contatos são aliados e pontes?", "Quem trabalha na Bayer?"\n\n🔒 *No PRO*:\n🧭 *Briefing antes de uma conversa*: "Me prepara pra falar com a Ana"\n💬 *Assunto da última interação*: "Sobre o que foi minha última conversa com o Caio?"\n🎯 *Como agir com alguém*: "Como devo puxar a conversa com o Caio?"\n🧠 *Insights e recomendações*: "Me dê insights"\n🔍 *Análises sobre sua rede*: "Quais contatos eu deveria priorizar essa semana?"\n\n🎙️ Pode mandar tudo isso por áudio também, funciona igual.`);
     return;
   }
 
