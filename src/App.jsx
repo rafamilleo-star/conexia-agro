@@ -23,6 +23,8 @@ import { BRAND } from "./config/brand";
 import { trackSignupConversion } from "./lib/googleAds";
 import { track, identifyUser, resetUser } from "./lib/analytics";
 import { getOrigem, clearStorageKeepingOrigem } from "./lib/origem";
+import { lerTesteVisitante, salvarTesteVisitante, limparTesteVisitante } from "./lib/testeVisitante";
+import { REGRAS_SENHA, senhaValida } from "./lib/senha";
 import { DIMS, QS, SEGMENTS, OBJECTIVES, UFS, CATS, ITYPES, SENTS } from "./data/constants";
 import { buildTaskMicroresponse, buildMetaMicroresponse } from "./lib/evolutionCopy";
 import DannaLive from "./lib/dannaLive";
@@ -292,10 +294,12 @@ function Btn({ children, onClick, variant = "primary", disabled, small, full }) 
 }
 
 
-function Inp({ label, value, onChange, placeholder, type = "text", textarea }) {
+// autoComplete ajuda o celular a preencher e a sugerir senha; com ele a letra vai a 16px,
+// tamanho em que o iPhone não dá zoom ao tocar no campo.
+function Inp({ label, value, onChange, placeholder, type = "text", textarea, autoComplete }) {
   const [showPass, setShowPass] = useState(false);
   const isPassword = type === "password";
-  const s = { width: "100%", boxSizing: "border-box", background: C.sf, border: `1px solid ${C.brd}`, borderRadius: 8, padding: isPassword ? "12px 42px 12px 14px" : "12px 14px", fontFamily: "'DM Sans'", fontSize: 14, color: C.txt, outline: "none" };
+  const s = { width: "100%", boxSizing: "border-box", background: C.sf, border: `1px solid ${C.brd}`, borderRadius: 8, padding: isPassword ? "12px 42px 12px 14px" : "12px 14px", fontFamily: "'DM Sans'", fontSize: autoComplete ? 16 : 14, color: C.txt, outline: "none" };
   return (
     <div style={{ marginBottom: 16 }}>
       {label && <label style={{ fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 500, color: C.txM, display: "block", marginBottom: 6 }}>{label}</label>}
@@ -303,7 +307,7 @@ function Inp({ label, value, onChange, placeholder, type = "text", textarea }) {
         <textarea value={value || ""} onChange={e => onChange(e.target.value)} placeholder={placeholder} rows={3} style={{ ...s, resize: "vertical" }} />
       ) : isPassword ? (
         <div style={{ position: "relative" }}>
-          <input type={showPass ? "text" : "password"} value={value || ""} onChange={e => onChange(e.target.value)} placeholder={placeholder} style={s} />
+          <input type={showPass ? "text" : "password"} value={value || ""} onChange={e => onChange(e.target.value)} placeholder={placeholder} autoComplete={autoComplete} aria-label={label} style={s} />
           <button
             type="button"
             onClick={() => setShowPass(v => !v)}
@@ -314,7 +318,7 @@ function Inp({ label, value, onChange, placeholder, type = "text", textarea }) {
           </button>
         </div>
       ) : (
-        <input type={type} value={value || ""} onChange={e => onChange(e.target.value)} placeholder={placeholder} style={s} />
+        <input type={type} value={value || ""} onChange={e => onChange(e.target.value)} placeholder={placeholder} autoComplete={autoComplete} aria-label={label} style={s} />
       )}
     </div>
   );
@@ -1636,15 +1640,17 @@ function PontePRO({ prof, user, origem = "resultado", onAntesDeAssinar }) {
 // Dez/2026: entre o resumo e o botão entrou a ponte para o PRO (PontePRO,
 // acima). O botão principal agora diz "Começar a semana 1" e faz o mesmo de
 // antes: salva o diagnóstico e abre o cadastro guiado da rede.
-function AssessResult({ prof, overall, maxD, minD, scores, saving, saveError, onSave, userId, user }) {
+function AssessResult({ prof, overall, maxD, minD, scores, saving, saveError, onSave, userId, user, profile, onPerfil }) {
   const [showFull, setShowFull] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  // Fixado ao abrir, para o cartão não sumir enquanto a pessoa preenche.
+  const [pedirSobre] = useState(() => !!userId && !profile?.role);
 
 
   useEffect(() => {
     if (!userId) return;
     supabase.from("page_events").insert({ user_id: userId, event_type: "assessment_result_viewed", tab_name: "assess" }).then(() => {}, () => {});
-    track("perfil_visto");
+    track("perfil_visto", { com_conta: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1681,6 +1687,9 @@ function AssessResult({ prof, overall, maxD, minD, scores, saving, saveError, on
             )}
           </p>
         </div>
+
+
+        {pedirSobre && <SobreVoce userId={userId} onPerfil={onPerfil} />}
 
 
         <PontePRO prof={prof} user={user} origem="resultado" onAntesDeAssinar={onSave} />
@@ -1728,17 +1737,104 @@ function AssessResult({ prof, overall, maxD, minD, scores, saving, saveError, on
 }
 
 
-function Assess({ profile, user, onPersist, onEnter }) {
+// Função e setor: antes eram exigidos antes do diagnóstico, onde a maioria desistia.
+// Agora são opcionais e vêm depois do resultado.
+function SobreVoce({ userId, onPerfil }) {
+  const [role, setRole] = useState("");
+  const [segment, setSegment] = useState("");
+  const [status, setStatus] = useState(""); // "" | salvando | salvo | erro
+
+
+  const salvar = async () => {
+    const dados = {};
+    if (role.trim()) dados.role = role.trim();
+    if (segment) dados.segment = segment;
+    if (!Object.keys(dados).length) return;
+    setStatus("salvando");
+    const { error } = await supabase.from("profiles").update(dados).eq("id", userId);
+    if (error) { console.error("[SobreVoce]", error); setStatus("erro"); return; }
+    onPerfil?.(dados);
+    setStatus("salvo");
+  };
+
+
+  return (
+    <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 14, padding: 22, marginBottom: 20 }}>
+      <div style={{ fontFamily: "'DM Sans'", fontSize: 14, fontWeight: 600, color: C.txt, marginBottom: 4 }}>Onde você trabalha? <span style={{ fontWeight: 400, color: C.txL }}>(opcional)</span></div>
+      <p style={{ fontFamily: "'DM Sans'", fontSize: 12.5, color: C.txM, lineHeight: 1.5, margin: "0 0 14px" }}>Ajuda a ajustar o seu plano à sua realidade.</p>
+      <Inp label="Sua função" value={role} onChange={v => { setRole(v); setStatus(""); }} placeholder="Ex.: agrônomo, consultor, estudante" autoComplete="organization-title" />
+      <Sel label="Setor" value={segment} onChange={v => { setSegment(v); setStatus(""); }} options={SEGMENTS} placeholder="Selecione..." />
+      <Btn onClick={salvar} variant="secondary" small disabled={status === "salvando" || status === "salvo" || (!role.trim() && !segment)}>{status === "salvando" ? "Salvando..." : status === "salvo" ? "Salvo ✓" : "Salvar"}</Btn>
+      {status === "erro" && <div style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.cor, marginTop: 10 }}>Não consegui salvar agora. Você pode seguir e preencher depois no seu perfil.</div>}
+    </div>
+  );
+}
+
+
+// Resultado para quem ainda não tem conta: primeiro o perfil, depois o convite para salvar.
+function ResultadoVisitante({ prof, maxD, minD, onAuth, onLogin, onRefazer }) {
+  useEffect(() => { track("perfil_visto", { com_conta: false }); }, []);
+
+
+  return (
+    <div style={{ minHeight: "100vh", display: "flex", justifyContent: "center", padding: "32px 24px", background: C.bg }}>
+      <div style={{ maxWidth: 480, width: "100%" }}>
+        <div style={{ textAlign: "center", marginBottom: 22 }}>
+          <div style={{ fontSize: 48, marginBottom: 8 }}>{prof.emoji}</div>
+          <Tag color={C.grn}>Seu perfil relacional</Tag>
+          <h1 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: TYPE.display, fontWeight: 700, color: C.gold, margin: "12px 0 4px", fontStyle: "italic" }}>{prof.name}</h1>
+          <p style={{ fontFamily: "'DM Sans'", fontSize: TYPE.body, color: C.txM, fontStyle: "italic", margin: 0 }}>{prof.tagline}</p>
+        </div>
+
+
+        <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 14, padding: 22, marginBottom: 20 }}>
+          <p style={{ fontFamily: "'DM Sans'", fontSize: TYPE.body, color: C.txt, lineHeight: 1.65, margin: "0 0 14px" }}>{prof.desc}</p>
+          {maxD && minD && maxD.key !== minD.key && (
+            <p style={{ fontFamily: "'DM Sans'", fontSize: TYPE.body, color: C.txM, lineHeight: 1.65, margin: 0 }}>
+              Seu ponto mais forte é <strong style={{ color: C.gold }}>{maxD.label.toLowerCase()}</strong>. O que mais pede atenção é <strong style={{ color: C.gold }}>{minD.label.toLowerCase()}</strong>.
+            </p>
+          )}
+        </div>
+
+
+        <div style={{ background: C.card, border: `1px solid ${C.gL}`, borderRadius: 14, padding: 22 }}>
+          <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 25, fontWeight: 700, color: C.txt, lineHeight: 1.15, margin: "0 0 8px" }}>Salve o seu perfil</h2>
+          <p style={{ fontFamily: "'DM Sans'", fontSize: 13.5, color: C.txM, lineHeight: 1.6, margin: "0 0 18px" }}>
+            Com a conta grátis você guarda este resultado, vê a sua pontuação nas {DIMS.length} dimensões e começa a semana 1 do plano.
+          </p>
+          <FormCriarConta onAuth={onAuth} botao="Salvar meu perfil grátis" />
+          <button type="button" onClick={onLogin} style={{ background: "none", border: "none", fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, cursor: "pointer", padding: "14px 0 0", display: "block", width: "100%", textAlign: "center", textDecoration: "underline" }}>Já tenho conta</button>
+        </div>
+
+
+        <button type="button" onClick={onRefazer} style={{ background: "none", border: "none", fontFamily: "'DM Sans'", fontSize: 12, color: C.txL, cursor: "pointer", padding: "18px 0", display: "block", width: "100%", textAlign: "center" }}>Refazer o teste</button>
+      </div>
+    </div>
+  );
+}
+
+
+// visitante = true: a pessoa ainda não tem conta. As respostas ficam no navegador
+// (lib/testeVisitante) e o resultado aparece com o convite para salvar. Depois do cadastro
+// este mesmo componente abre com a conta, lê essas respostas e grava o diagnóstico.
+function Assess({ profile, user, onPersist, onEnter, visitante = false, onLogin, onAuth, onPerfil }) {
   // ── Rascunho persistente (retomada entre sessões/dispositivos) ──
   // Restaura de profile.assessment_draft/assessment_draft_step no primeiro
   // render — não localStorage, porque precisa sobreviver a troca de
   // dispositivo/navegador, e profile já vem carregado do Supabase.
-  const hadDraft = !!(profile?.assessment_draft && Object.keys(profile.assessment_draft).length > 0);
-  const [qi, setQi] = useState(() => (hadDraft ? (profile.assessment_draft_step || 0) : 0));
-  const [ans, setAns] = useState(() => (hadDraft ? profile.assessment_draft : {}));
+  const [rascunho] = useState(() => {
+    if (!visitante && profile?.assessment_draft && Object.keys(profile.assessment_draft).length > 0) {
+      return { respostas: profile.assessment_draft, etapa: profile.assessment_draft_step || 0, doVisitante: false };
+    }
+    const v = lerTesteVisitante();
+    return v ? { ...v, doVisitante: true } : null;
+  });
+  const hadDraft = !!rascunho;
+  const [qi, setQi] = useState(() => Math.min(Math.max(rascunho?.etapa || 0, 0), QS.length - 1));
+  const [ans, setAns] = useState(() => rascunho?.respostas || {});
   // Quem já respondeu as 12 perguntas e saiu antes de salvar volta direto
   // para o resultado (que agora se salva sozinho), em vez da última pergunta.
-  const [done, setDone] = useState(() => hadDraft && QS.every(qq => profile.assessment_draft?.[qq.id] != null));
+  const [done, setDone] = useState(() => hadDraft && QS.every(qq => rascunho.respostas[qq.id] != null));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [showHelp, setShowHelp] = useState(false);
@@ -1754,8 +1850,8 @@ function Assess({ profile, user, onPersist, onEnter }) {
 
 
   const trackAssess = (eventType, metadata) => {
-    if (!profile?.id) return;
-    supabase.from("page_events").insert({ user_id: profile.id, event_type: eventType, tab_name: "assess", metadata: metadata || null }).then(() => {}, () => {});
+    if (profile?.id) supabase.from("page_events").insert({ user_id: profile.id, event_type: eventType, tab_name: "assess", metadata: metadata || null }).then(() => {}, () => {});
+    else if (!visitante) return;
     // Funil no PostHog: início do diagnóstico e cada pergunta respondida (mostra onde a pessoa para).
     if (eventType === "assessment_started") track("diagnostico_iniciado", { retomado: false });
     else if (eventType === "assessment_resumed") track("diagnostico_iniciado", { retomado: true, etapa: metadata?.resumedAtStep ?? null });
@@ -1766,6 +1862,12 @@ function Assess({ profile, user, onPersist, onEnter }) {
   // Dispara 1x no mount: assessment_started (rascunho novo) ou
   // assessment_resumed (já havia respostas salvas).
   useEffect(() => {
+    if (!visitante && rascunho?.doVisitante) {
+      // Teste começado antes da conta: o PostHog já contou o início; aqui só registra no banco.
+      if (profile?.id) supabase.from("page_events").insert({ user_id: profile.id, event_type: "assessment_started", tab_name: "assess", metadata: { origem: "visitante", etapa: qi } }).then(() => {}, () => {});
+      return;
+    }
+    if (done) return; // voltou para o resultado: não é um novo início
     trackAssess(hadDraft ? "assessment_resumed" : "assessment_started", hadDraft ? { resumedAtStep: qi } : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1776,6 +1878,10 @@ function Assess({ profile, user, onPersist, onEnter }) {
   // no console; a próxima resposta tenta salvar de novo.
   const draftSaveRef = useRef(null);
   useEffect(() => {
+    if (visitante) {
+      if (Object.keys(ans).length > 0) salvarTesteVisitante(ans, qi);
+      return;
+    }
     if (done || !profile?.id) return;
     if (Object.keys(ans).length === 0) return; // nada ainda para salvar
     clearTimeout(draftSaveRef.current);
@@ -1816,7 +1922,7 @@ function Assess({ profile, user, onPersist, onEnter }) {
     return persistRef.current;
   };
   useEffect(() => {
-    if (!done) return;
+    if (!done || visitante) return; // sem conta não há onde gravar ainda
     persistOnce().catch((e) => console.error("[Assess] salvamento automático falhou (o botão tenta de novo):", e));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done]);
@@ -1850,15 +1956,24 @@ function Assess({ profile, user, onPersist, onEnter }) {
     const minD = DIMS.find(d => d.key === vals.sort((a, b) => a[1] - b[1])[0]?.[0]);
 
 
-    return <AssessResult prof={prof} overall={overall} maxD={maxD} minD={minD} scores={scores} saving={saving} saveError={saveError} onSave={save} userId={profile?.id} user={user || (profile?.id ? { id: profile.id, email: profile.email } : null)} />;
+    if (visitante) return <ResultadoVisitante prof={prof} maxD={maxD} minD={minD} onAuth={onAuth} onLogin={onLogin} onRefazer={() => { limparTesteVisitante(); setAns({}); setQi(0); setDone(false); }} />;
+
+
+    return <AssessResult prof={prof} overall={overall} maxD={maxD} minD={minD} scores={scores} saving={saving} saveError={saveError} onSave={save} profile={profile} onPerfil={onPerfil} userId={profile?.id} user={user || (profile?.id ? { id: profile.id, email: profile.email } : null)} />;
   }
 
 
   return (
     <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: C.bg }}>
       {showHelp && <TourModal onClose={() => setShowHelp(false)} onFinish={() => setShowHelp(false)} steps={getHelpSteps("assess")} />}
-      <HelpButton onClick={() => setShowHelp(true)} />
+      {!visitante && <HelpButton onClick={() => setShowHelp(true)} />}
       <div style={{ maxWidth: 520, width: "100%" }}>
+        {visitante && qi === 0 && (
+          <div style={{ marginBottom: 26 }}>
+            <h1 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 28, fontWeight: 700, color: C.gold, lineHeight: 1.15, margin: "0 0 6px" }}>Descubra o seu perfil relacional</h1>
+            <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, lineHeight: 1.55, margin: 0 }}>{QS.length} perguntas sobre como você se relaciona no trabalho. Grátis, e você vê o resultado antes de criar conta.</p>
+          </div>
+        )}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
           <Tag color={DIMS[q.dim].color}>{DIMS[q.dim].label}</Tag>
           <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: C.txL }}>{qi + 1}/{QS.length}</span>
@@ -6576,7 +6691,7 @@ function PublicLanding({ onSignup, onLogin, urlKey = "" }) {
 
       {/* ═══ 5-7. COMO FUNCIONA — um passo por tela ═══ */}
       {[
-        { n:"01", t:"Diagnóstico gratuito", d:"18 perguntas cobrindo as 6 dimensões que sustentam uma rede relacional saudável — menos de 10 minutos." },
+        { n:"01", t:"Diagnóstico gratuito", d:"12 perguntas cobrindo as 6 dimensões que sustentam uma rede relacional saudável — menos de 10 minutos." },
         { n:"02", t:"Seu perfil relacional", d:"Entre 8 perfis mapeados, descubra qual descreve como você constrói e mantém relações hoje." },
         { n:"03", t:"Sua rede, de verdade", d:"Cadastre suas conexões e veja o mapa da sua rede — a Teia — priorizado por quem precisa de atenção agora, com assistente de WhatsApp." },
       ].map(s => (
@@ -6760,7 +6875,7 @@ function friendlyAuthError(e, fallback = "Erro de conexão.") {
   const raw = e?.message || "";
   const m = raw.toLowerCase();
   if (m.includes("password") && (m.includes("character") || m.includes("weak") || m.includes("should contain") || m.includes("at least"))) {
-    return "A senha deve conter pelo menos 1 letra maiúscula, 1 número e 1 caractere especial.";
+    return "A senha precisa de letra minúscula, letra maiúscula, número e símbolo (como ! ou @).";
   }
   if (m.includes("password") && m.includes("6 characters")) {
     return "A senha precisa ter no mínimo 6 caracteres.";
@@ -6785,117 +6900,38 @@ function friendlyAuthError(e, fallback = "Erro de conexão.") {
 
 
 /* ═══ AUTH ═════════════════════════════════════════════════ */
-function Auth({ onAuth, initialMode = "signup" }) {
-  const [mode, setMode] = useState(initialMode || "signup");
-  const [email, setEmail] = useState("");
-  const [pass, setPass] = useState("");
-  const [name, setName] = useState("");
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [lgpd, setLgpd] = useState(false);
-  const [showPrivacy, setShowPrivacy] = useState(false);
-  const [forgotOpen, setForgotOpen] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState("");
-  const [forgotBusy, setForgotBusy] = useState(false);
-  const [forgotMsg, setForgotMsg] = useState("");
-
-  // Funil no PostHog: a pessoa abriu a tela de criar conta (uma vez por tela).
-  const cadastroVistoRef = useRef(false);
-  useEffect(() => {
-    if (mode !== "signup" || cadastroVistoRef.current) return;
-    cadastroVistoRef.current = true;
-    track("cadastro_iniciado");
-  }, [mode]);
-
-
-  const sendResetEmail = async () => {
-    if (!forgotEmail) { setForgotMsg("Informe seu email."); return; }
-    setForgotBusy(true); setForgotMsg("");
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail, {
-        redirectTo: window.location.origin,
-      });
-      if (error) throw error;
-      setForgotMsg(`✅ Se esse email tiver uma conta no ${BRAND.name}, enviamos um link pra redefinir a senha. Confere sua caixa de entrada (e o spam) — o link é válido por 1 hora.`);
-    } catch (e) {
-      console.error("[ForgotPassword]", e);
-      setForgotMsg("Não consegui enviar agora. Tenta de novo em instantes.");
-    }
-    setForgotBusy(false);
-  };
-
-
-  const submit = async () => {
-    setErr(""); setBusy(true);
-    try {
-      if (mode === "signup") {
-        if (!name.trim()) { setErr("Informe seu nome."); setBusy(false); return; }
-        if (!lgpd) { setErr("Você precisa aceitar a Política de Privacidade para continuar."); setBusy(false); return; }
-        // Origem do cadastro (anúncio, UTM, site de origem e primeira página), guardada por /origem.js.
-        // Vai junto nos dados da conta, que são gravados mesmo sem sessão ativa.
-        const origem = getOrigem();
-        const { data, error } = await supabase.auth.signUp({
-          email, password: pass,
-          options: { data: {
-            name: name.trim(),
-            lgpd_accepted: "true",
-            lgpd_version: "v1.0",
-            user_agent: navigator.userAgent,
-            ...(origem ? { origem } : {}),
-          } },
-        });
-        if (error) throw error;
-        if (data?.user) {
-          supabase.from("page_events").insert({ user_id: data.user.id, event_type: "signup_completed", tab_name: "auth", metadata: origem ? { origem } : null }).then(() => {}, () => {});
-          trackSignupConversion(data.user);
-          // PostHog: só conta cadastro novo (e-mail que já tinha conta volta sem identidades).
-          if (!(Array.isArray(data.user.identities) && data.user.identities.length === 0)) {
-            identifyUser(data.user.id);
-            track("cadastro_concluido");
-          }
-        }
-        // O aceite LGPD é gravado no servidor pelo gatilho handle_new_user,
-        // de forma confiável independente de haver sessão ativa neste momento
-        // (necessário pois signUp pode não retornar sessão se a confirmação
-        // de e-mail estiver habilitada no projeto).
-        if (data?.session) { onAuth(data.session, data.user); return; }
-        if (data?.user) { setErr("Conta criada! Faça login."); setMode("login"); }
-      } else {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
-        if (error) throw error;
-        if (data?.session) { onAuth(data.session, data.user); return; }
-      }
-    } catch (e) { setErr(friendlyAuthError(e)); }
-    setBusy(false);
-  };
-
-
+// Mostra a regra da senha enquanto a pessoa digita. Antes a tela dizia só "mínimo 6
+// caracteres" e o servidor recusava: quase todo cadastro novo levou mais de uma tentativa.
+function RegrasSenha({ senha }) {
   return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: C.bg }}>
-      <div style={{ maxWidth: 400, width: "100%", textAlign: "center" }}>
-        <div style={{ width: 60, height: 60, borderRadius: 16, background: `linear-gradient(135deg,${C.gold},${C.gB})`, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px", fontFamily: "'Cormorant Garamond',serif", fontSize: 26, fontWeight: 700, color: C.bg }}>C</div>
-        <h1 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 32, fontWeight: 700, color: C.txt, margin: "0 0 6px" }}>{BRAND.name}</h1>
-        <p style={{ fontFamily: "'DM Sans'", fontSize: 14, color: C.txM, margin: "0 0 28px" }}>Seu sistema pessoal de inteligência relacional.</p>
-        <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 14, padding: 28, textAlign: "left" }}>
-          <div style={{ display: "flex", marginBottom: 22 }}>
-            {["login", "signup"].map(m => (
-              <button key={m} onClick={() => { setMode(m); setErr(""); }} style={{ flex: 1, background: "none", border: "none", borderBottom: mode === m ? `2px solid ${C.gold}` : `2px solid ${C.brd}`, padding: "10px 0", cursor: "pointer", fontFamily: "'DM Sans'", fontSize: 14, fontWeight: 600, color: mode === m ? C.gold : C.txL }}>{m === "login" ? "Entrar" : "Criar conta"}</button>
-            ))}
-          </div>
-          {err && <div style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.cor, background: C.corD, borderRadius: 8, padding: "10px 14px", marginBottom: 16 }}>{err}</div>}
-          {mode === "signup" && <Inp label="Seu nome" value={name} onChange={setName} placeholder="Como podemos te chamar?" />}
-          <Inp label="Email" value={email} onChange={setEmail} placeholder="seu@email.com" type="email" />
-          <Inp label="Senha" value={pass} onChange={setPass} placeholder="Mínimo 6 caracteres" type="password" />
-          {mode === "signup" && (
+    <ul style={{ listStyle: "none", padding: 0, margin: "-6px 0 16px", display: "flex", flexWrap: "wrap", gap: "4px 14px" }}>
+      {REGRAS_SENHA.map(r => {
+        const ok = r.ok(senha || "");
+        return <li key={r.id} style={{ fontFamily: "'DM Sans'", fontSize: 12, color: ok ? C.grn : C.txM }}>{ok ? "✓" : "○"} {r.label}</li>;
+      })}
+    </ul>
+  );
+}
+
+
+function AceiteLGPD({ lgpd, setLgpd }) {
+  const [showPrivacy, setShowPrivacy] = useState(false);
+  return (
+    <>
             <div style={{ display:"flex", alignItems:"flex-start", gap:10, marginBottom:16, marginTop:4 }}>
               <div
+                role="checkbox"
+                aria-checked={lgpd}
+                aria-label="Li e aceito a Política de Privacidade e os Termos de Uso"
+                tabIndex={0}
                 onClick={() => setLgpd(!lgpd)}
+                onKeyDown={(e) => { if (e.key === " ") { e.preventDefault(); setLgpd(!lgpd); } }}
                 style={{ width:18, height:18, minWidth:18, borderRadius:4, border:`2px solid ${lgpd ? C.gold : C.brd}`, background: lgpd ? C.gold : "transparent", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", marginTop:1 }}
               >
                 {lgpd && <span style={{ color:C.bg, fontSize:11, fontWeight:700, lineHeight:1 }}>✓</span>}
               </div>
-              <span style={{ fontFamily:"'DM Sans'", fontSize:11, color:C.txL, lineHeight:1.5 }}>
-                Li e aceito a{" "}
+              <span style={{ fontFamily:"'DM Sans'", fontSize:12.5, color:C.txM, lineHeight:1.5 }}>
+                <span onClick={() => setLgpd(!lgpd)} style={{ cursor:"pointer" }}>Li e aceito a</span>{" "}
                 <span
                   onClick={() => setShowPrivacy(true)}
                   style={{ color:C.gold, cursor:"pointer", textDecoration:"underline" }}
@@ -6912,7 +6948,6 @@ function Auth({ onAuth, initialMode = "signup" }) {
                 , incluindo o tratamento dos meus dados conforme a LGPD (Lei 13.709/2018).
               </span>
             </div>
-          )}
           {showPrivacy && (
             <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.85)", zIndex:9999, display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
               <div style={{ background:C.card, border:`1px solid ${C.brd}`, borderRadius:14, padding:24, maxWidth:480, width:"100%", maxHeight:"80vh", overflowY:"auto" }}>
@@ -6934,7 +6969,152 @@ function Auth({ onAuth, initialMode = "signup" }) {
               </div>
             </div>
           )}
-          {!forgotOpen && <Btn onClick={submit} disabled={busy || !email || pass.length < 6 || (mode === "signup" && !lgpd)} full>{busy ? "Aguarde..." : mode === "login" ? "Entrar" : "Criar conta"}</Btn>}
+    </>
+  );
+}
+
+
+// Formulário único de criação de conta: usado no fim do teste e na tela "Criar conta".
+function FormCriarConta({ onAuth, onPrecisaEntrar, botao = "Criar conta" }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [pass, setPass] = useState("");
+  const [lgpd, setLgpd] = useState(false);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+
+  // Funil no PostHog: o formulário de criar conta apareceu (uma vez por tela).
+  const vistoRef = useRef(false);
+  useEffect(() => {
+    if (vistoRef.current) return;
+    vistoRef.current = true;
+    track("cadastro_iniciado");
+  }, []);
+
+
+  const submit = async (e) => {
+    e?.preventDefault?.();
+    if (busy) return;
+    if (!name.trim()) { setErr("Informe seu nome."); return; }
+    if (!email.trim()) { setErr("Informe seu email."); return; }
+    if (!senhaValida(pass)) { setErr("A senha ainda não atende aos itens da lista abaixo do campo."); return; }
+    if (!lgpd) { setErr("Marque a caixa de aceite da Política de Privacidade para continuar."); return; }
+    setErr(""); setBusy(true);
+    try {
+      // Origem do cadastro (anúncio, UTM, site de origem e primeira página), guardada por /origem.js.
+      // Vai junto nos dados da conta, que são gravados mesmo sem sessão ativa.
+      const origem = getOrigem();
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(), password: pass,
+        options: { data: {
+          name: name.trim(),
+          lgpd_accepted: "true",
+          lgpd_version: "v1.0",
+          user_agent: navigator.userAgent,
+          ...(origem ? { origem } : {}),
+        } },
+      });
+      if (error) throw error;
+      if (data?.user) {
+        supabase.from("page_events").insert({ user_id: data.user.id, event_type: "signup_completed", tab_name: "auth", metadata: origem ? { origem } : null }).then(() => {}, () => {});
+        trackSignupConversion(data.user);
+        // PostHog: só conta cadastro novo (e-mail que já tinha conta volta sem identidades).
+        if (!(Array.isArray(data.user.identities) && data.user.identities.length === 0)) {
+          identifyUser(data.user.id);
+          track("cadastro_concluido");
+        }
+      }
+      // O aceite LGPD é gravado no servidor pelo gatilho handle_new_user,
+      // de forma confiável independente de haver sessão ativa neste momento
+      // (necessário pois signUp pode não retornar sessão se a confirmação
+      // de e-mail estiver habilitada no projeto).
+      if (data?.session) { onAuth(data.session, data.user); return; }
+      if (data?.user) {
+        const msg = "Conta criada! Faça login.";
+        if (onPrecisaEntrar) { onPrecisaEntrar(msg); return; }
+        setErr(msg);
+      }
+    } catch (e2) { setErr(friendlyAuthError(e2)); }
+    setBusy(false);
+  };
+
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <Inp label="Seu nome" value={name} onChange={setName} placeholder="Como podemos te chamar?" autoComplete="name" />
+      <Inp label="Email" value={email} onChange={setEmail} placeholder="seu@email.com" type="email" autoComplete="email" />
+      <Inp label="Crie uma senha" value={pass} onChange={setPass} placeholder="Letras, número e símbolo" type="password" autoComplete="new-password" />
+      <RegrasSenha senha={pass} />
+      <AceiteLGPD lgpd={lgpd} setLgpd={setLgpd} />
+      {err && <div role="alert" style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.cor, background: C.corD, borderRadius: 8, padding: "10px 14px", marginBottom: 14 }}>{err}</div>}
+      <Btn disabled={busy} full>{busy ? "Aguarde..." : botao}</Btn>
+    </form>
+  );
+}
+
+
+function Auth({ onAuth, initialMode = "signup" }) {
+  const [mode, setMode] = useState(initialMode || "signup");
+  const [email, setEmail] = useState("");
+  const [pass, setPass] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotBusy, setForgotBusy] = useState(false);
+  const [forgotMsg, setForgotMsg] = useState("");
+
+  const sendResetEmail = async () => {
+    if (!forgotEmail) { setForgotMsg("Informe seu email."); return; }
+    setForgotBusy(true); setForgotMsg("");
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail, {
+        redirectTo: window.location.origin,
+      });
+      if (error) throw error;
+      setForgotMsg(`✅ Se esse email tiver uma conta no ${BRAND.name}, enviamos um link pra redefinir a senha. Confere sua caixa de entrada (e o spam) — o link é válido por 1 hora.`);
+    } catch (e) {
+      console.error("[ForgotPassword]", e);
+      setForgotMsg("Não consegui enviar agora. Tenta de novo em instantes.");
+    }
+    setForgotBusy(false);
+  };
+
+
+  const submit = async () => {
+    setErr(""); setBusy(true);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
+      if (error) throw error;
+      if (data?.session) { onAuth(data.session, data.user); return; }
+    } catch (e) { setErr(friendlyAuthError(e)); }
+    setBusy(false);
+  };
+
+
+  return (
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: C.bg }}>
+      <div style={{ maxWidth: 400, width: "100%", textAlign: "center" }}>
+        <div style={{ width: 60, height: 60, borderRadius: 16, background: `linear-gradient(135deg,${C.gold},${C.gB})`, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px", fontFamily: "'Cormorant Garamond',serif", fontSize: 26, fontWeight: 700, color: C.bg }}>C</div>
+        <h1 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 32, fontWeight: 700, color: C.txt, margin: "0 0 6px" }}>{BRAND.name}</h1>
+        <p style={{ fontFamily: "'DM Sans'", fontSize: 14, color: C.txM, margin: "0 0 28px" }}>Seu sistema pessoal de inteligência relacional.</p>
+        <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 14, padding: 28, textAlign: "left" }}>
+          <div style={{ display: "flex", marginBottom: 22 }}>
+            {["login", "signup"].map(m => (
+              <button key={m} onClick={() => { setMode(m); setErr(""); }} style={{ flex: 1, background: "none", border: "none", borderBottom: mode === m ? `2px solid ${C.gold}` : `2px solid ${C.brd}`, padding: "10px 0", cursor: "pointer", fontFamily: "'DM Sans'", fontSize: 14, fontWeight: 600, color: mode === m ? C.gold : C.txL }}>{m === "login" ? "Entrar" : "Criar conta"}</button>
+            ))}
+          </div>
+          {err && <div style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.cor, background: C.corD, borderRadius: 8, padding: "10px 14px", marginBottom: 16 }}>{err}</div>}
+          {mode === "signup" ? (
+            <FormCriarConta onAuth={onAuth} onPrecisaEntrar={(msg) => { setErr(msg); setMode("login"); }} />
+          ) : (
+            <>
+              <Inp label="Email" value={email} onChange={setEmail} placeholder="seu@email.com" type="email" autoComplete="email" />
+              <Inp label="Senha" value={pass} onChange={setPass} placeholder="Sua senha" type="password" autoComplete="current-password" />
+              {!forgotOpen && <Btn onClick={submit} disabled={busy || !email || pass.length < 6} full>{busy ? "Aguarde..." : "Entrar"}</Btn>}
+            </>
+          )}
           {mode === "login" && !forgotOpen && (
             <button onClick={() => { setForgotOpen(true); setForgotEmail(email); setForgotMsg(""); }} style={{ background:"none", border:"none", fontFamily:"'DM Sans'", fontSize:11, color:C.txL, cursor:"pointer", marginTop:14, display:"block", width:"100%", textAlign:"center", textDecoration:"underline" }}>Esqueci minha senha</button>
           )}
@@ -6965,7 +7145,7 @@ function ResetPassword({ onDone }) {
 
   const submit = async () => {
     setErr("");
-    if (pass.length < 6) { setErr("A senha precisa ter no mínimo 6 caracteres."); return; }
+    if (!senhaValida(pass)) { setErr("A senha ainda não atende aos itens da lista."); return; }
     if (pass !== pass2) { setErr("As senhas não conferem."); return; }
     setBusy(true);
     try {
@@ -6988,7 +7168,8 @@ function ResetPassword({ onDone }) {
         <p style={{ fontFamily: "'DM Sans'", fontSize: 14, color: C.txM, margin: "0 0 24px" }}>Defina sua nova senha de acesso ao {BRAND.name}.</p>
         <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 14, padding: 28, textAlign: "left" }}>
           {err && <div style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.cor, background: C.corD, borderRadius: 8, padding: "10px 14px", marginBottom: 16 }}>{err}</div>}
-          <Inp label="Nova senha" value={pass} onChange={setPass} placeholder="Mínimo 6 caracteres" type="password" />
+          <Inp label="Nova senha" value={pass} onChange={setPass} placeholder="Letras, número e símbolo" type="password" autoComplete="new-password" />
+          <RegrasSenha senha={pass} />
           <Inp label="Confirme a nova senha" value={pass2} onChange={setPass2} placeholder="Repita a senha" type="password" />
           <Btn onClick={submit} disabled={busy || pass.length < 6} full>{busy ? "Salvando..." : "Salvar nova senha"}</Btn>
         </div>
@@ -7019,7 +7200,9 @@ function ProLock({ title = "Recurso disponível no PRO", desc = `Desbloqueie o $
 
 
 function App() {
-  const [state, setState]       = useState("loading"); // loading | landing | auth_signup | auth_login | onboard | assess | app | reset_password
+  const [state, setState]       = useState("loading"); // loading | landing | teste | auth_signup | auth_login | onboard | assess | app | reset_password
+  const telaRef = useRef(state); // tela atual, para callbacks assíncronos
+  telaRef.current = state;
   const [splashDone, setSplashDone] = useState(false);
   const [splashShown, setSplashShown] = useState(false); // splash já foi exibida nesta sessão
   const [user, setUser]         = useState(null);
@@ -7077,7 +7260,7 @@ function App() {
         setUser(session.user);
         loadUserData(session.user.id);
       } else {
-        setState("landing");   // Sem sessão → landing pública
+        setState(t => (t === "loading" ? "landing" : t));   // Sem sessão → landing pública
       }
     });
 
@@ -7097,7 +7280,8 @@ function App() {
         // Limpa o navegador, mas mantém a origem do visitante (anúncio, UTM, primeira página),
         // que o cadastro precisa ler. Este bloco roda em toda visita sem login.
         clearStorageKeepingOrigem();
-        setState("landing");
+        // Só volta à página inicial numa saída de verdade: quem está no teste ou no cadastro continua onde está.
+        setState(t => (event !== "SIGNED_OUT" && ["teste", "auth_signup", "auth_login"].includes(t) ? t : "landing"));
       }
       if (event === "SIGNED_IN" && session?.user) {
         const qs = new URLSearchParams(window.location.search);
@@ -7157,13 +7341,18 @@ function App() {
           createdAt: assess.created_at,
         });
         localStorage.setItem(lsKey, "1");
-        setState("app");
+        limparTesteVisitante(); // a conta já tem diagnóstico: vale o que está salvo
+        // O diagnóstico se salva sozinho assim que o resultado aparece. Se este carregamento
+        // rodar de novo (cadastro recém-feito, volta para a aba), não tira a pessoa do resultado.
+        if (telaRef.current !== "assess") setState("app");
         return;
       }
       // Sem assessment no DB — verifica fallbacks
-      if (p?.assessment_completed || localStorage.getItem(lsKey)) { setState("app"); return; }
-      if (!p?.onboarding_completed) setState("onboard");
-      else setState("assess");
+      if (p?.assessment_completed || localStorage.getItem(lsKey)) { if (telaRef.current !== "assess") setState("app"); return; }
+      // Dez/2026: o diagnóstico vem primeiro. Função e setor passaram para depois do resultado
+      // (opcionais). A tela "onboard" só abre se a linha do perfil não existir, porque é ela
+      // que cria essa linha.
+      setState(p ? "assess" : "onboard");
     } catch (e) {
       console.error("[Load]", e);
       if (localStorage.getItem(lsKey)) { setState("app"); return; }
@@ -7306,6 +7495,10 @@ function App() {
       // restaurar respostas antigas numa próxima visita a esta tela.
       assessment_draft: null,
       assessment_draft_step: null,
+      // Quem vem direto do teste não passou pelo primeiro contato: completa o que ele gravava.
+      ...(!profile?.first_name ? { first_name: user?.user_metadata?.name || profile?.name || null } : {}),
+      ...(!profile?.objectives?.length ? { objectives: ["oportunidades"] } : {}),
+      ...(!profile?.onboarding_completed ? { onboarding_completed_at: new Date().toISOString() } : {}),
     };
     let { error: updateError } = await supabase.from("profiles").update(profileUpdate).eq("id", user.id);
     if (updateError) {
@@ -7339,6 +7532,7 @@ function App() {
     } catch (e) { console.error("[Assess] excecao (não-crítica):", e); }
 
 
+    limparTesteVisitante(); // já está na conta
     sendToMake(result);
     void trackActivationEvent("assessment_completed", "assess", {
       overall: result.overall,
@@ -7480,8 +7674,9 @@ function App() {
       {state === "landing" && (
         urlKey ?
           <PublicLanding onSignup={() => setState("auth_signup")} onLogin={() => setState("auth_login")} urlKey={urlKey} /> :
-          <ConexiaMarketing onSignup={() => setState("auth_signup")} onLogin={() => setState("auth_login")} />
+          <ConexiaMarketing onSignup={() => setState("teste")} onLogin={() => setState("auth_login")} />
       )}
+      {state === "teste" && <Assess key="teste" visitante onAuth={handleAuth} onLogin={() => setState("auth_login")} />}
       {state === "auth_signup"  && <Auth onAuth={handleAuth} initialMode="signup" />}
       {state === "auth_login"   && <Auth onAuth={handleAuth} initialMode="login" />}
       {state === "onboard"      && user && (
@@ -7497,7 +7692,7 @@ function App() {
           }
         />
       )}
-      {state === "assess"       && user && <Assess profile={profile} user={user} onPersist={persistAssessment} onEnter={enterAppAfterAssess} />}
+      {state === "assess"       && user && <Assess key={user.id} profile={profile} user={user} onPerfil={(d) => setProfile(prev => ({ ...(prev || {}), ...d }))} onPersist={persistAssessment} onEnter={enterAppAfterAssess} />}
       {state === "app"          && user && <CRM profile={profile} assessment={assessment} onReset={handleLogout} user={user} onProfileUpdate={(updated) => setProfile(prev => ({ ...(prev || {}), ...updated }))} />}
     </>
   );

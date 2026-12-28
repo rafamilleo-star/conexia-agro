@@ -92,7 +92,7 @@ function Roda() {
 }
 
 export default function ConexiaMarketing({ onSignup, onLogin }) {
-  // Links das páginas de conteúdo e dos anúncios (/?comecar=1) abrem direto o cadastro do diagnóstico.
+  // Links das páginas de conteúdo e dos anúncios (/?comecar=1) abrem direto na primeira pergunta do diagnóstico.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('comecar') === '1') onSignup();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -126,7 +126,7 @@ export default function ConexiaMarketing({ onSignup, onLogin }) {
               <button className="cx-btn" onClick={onSignup}>Descobrir meu perfil relacional <ArrowRight size={17} /></button>
               <button className="cx-btn cx-btn-ghost" onClick={() => jump('como-funciona')}>Ver como funciona <ArrowUpRight size={17} /></button>
             </div>
-            <p className="cx-micro">Grátis. Você cria a conta e responde 18 perguntas em menos de 10 minutos.</p>
+            <p className="cx-micro">Grátis. 12 perguntas, menos de 10 minutos. Você vê o seu perfil antes de criar conta.</p>
           </div>
           <div className="cx-hero-visual"><Roda /></div>
         </div>
@@ -166,7 +166,7 @@ export default function ConexiaMarketing({ onSignup, onLogin }) {
             <article className="cx-step">
               <span className="cx-step-num">01</span>
               <h3>Descubra o seu perfil</h3>
-              <p>18 perguntas sobre seis dimensões da forma como você se relaciona. Em menos de 10 minutos, você recebe o seu perfil entre 8 perfis relacionais, com forças, riscos e três ações para começar.</p>
+              <p>12 perguntas sobre seis dimensões da forma como você se relaciona. Em menos de 10 minutos, você recebe o seu perfil entre 8 perfis relacionais, com forças, riscos e três ações para começar.</p>
               <div className="cx-tags">{DIMENSOES.map(d => <span key={d}>{d}</span>)}</div>
               <small className="cx-free">Grátis</small>
             </article>
@@ -271,7 +271,7 @@ export default function ConexiaMarketing({ onSignup, onLogin }) {
         <div className="cx-container">
           <div className="cx-eyebrow">SEU PRÓXIMO MOVIMENTO</div>
           <h2>Influência não vem do cargo.<br /><em>Vem de quem é lembrado.</em></h2>
-          <p>18 perguntas. Menos de 10 minutos. Um retrato honesto de como você constrói confiança.</p>
+          <p>12 perguntas. Menos de 10 minutos. Um retrato honesto de como você constrói confiança.</p>
           <button className="cx-btn" onClick={onSignup}>Descobrir meu perfil relacional <ArrowRight size={17} /></button>
           <button className="cx-btn cx-btn-ghost" onClick={onLogin}>Já tenho conta</button>
         </div>

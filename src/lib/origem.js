@@ -1,4 +1,6 @@
 // Lê a origem do visitante guardada por /origem.js (carregado no <head> do app e das páginas públicas).
+import { TESTE_VISITANTE_KEY } from "./testeVisitante.js";
+
 const KEY = "conexia_origem";
 const FIELDS = ["gclid", "gbraid", "wbraid", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "landing", "referrer"];
 
@@ -22,10 +24,13 @@ export function getOrigem() {
 // chega pelo anúncio). Sem esta exceção, a origem gravada por /origem.js era apagada
 // antes do cadastro, e as contas novas ficavam sem gclid, UTM e palavra-chave.
 export function clearStorageKeepingOrigem() {
-  let saved = null;
-  try { saved = window.localStorage.getItem(KEY); } catch { saved = null; }
+  // Mantém também o teste respondido antes de criar a conta.
+  const manter = [KEY, TESTE_VISITANTE_KEY];
+  let salvos = [];
+  try { salvos = manter.map((k) => [k, window.localStorage.getItem(k)]); } catch { salvos = []; }
   try { window.localStorage.clear(); } catch { /* sem localStorage */ }
-  if (saved) {
-    try { window.localStorage.setItem(KEY, saved); } catch { /* sem localStorage */ }
+  for (const [k, v] of salvos) {
+    if (!v) continue;
+    try { window.localStorage.setItem(k, v); } catch { /* sem localStorage */ }
   }
 }
