@@ -20,6 +20,7 @@ import { computeObservedDimensions } from '../shared/dimensionObservation.js';
 import { computeContactFrequencyStats } from '../shared/contactHealth.js';
 import { buildFeedbackMap } from '../shared/alertsFeedback.js';
 import { computeTeamStats, computeTeamAlerts } from '../shared/orgTeamStats.js';
+import { countInteractionEvents } from './_lib/multiPersonInteraction.js';
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
 
@@ -41,7 +42,7 @@ const usarModelo = WEEKLY_SUMMARY_TEMPLATE_NAME && WEEKLY_SUMMARY_TEMPLATE_NAME.
 // canal de notificação.
 async function computeSignalsForWindow(userId, contactIds, startISO, endISO) {
   const [weekInteractions, newContacts, stepsCompleted] = await Promise.all([
-    sb(`interactions?user_id=eq.${userId}&created_at=gte.${startISO}&created_at=lt.${endISO}&select=id,contact_id,created_at,value_generated`),
+    sb(`interactions?user_id=eq.${userId}&created_at=gte.${startISO}&created_at=lt.${endISO}&select=id,contact_id,created_at,value_generated,tags`),
     sb(`contacts?user_id=eq.${userId}&created_at=gte.${startISO}&created_at=lt.${endISO}&select=id`),
     sb(`plan_step_completion?user_id=eq.${userId}&completed_at=gte.${startISO}&completed_at=lt.${endISO}&select=id`),
   ]);
@@ -76,7 +77,8 @@ async function computeSignalsForWindow(userId, contactIds, startISO, endISO) {
   }
 
   return {
-    interactionsCount: weekInteractions?.length || 0,
+    // Reunião com várias pessoas (mesma tag "_grupo:") conta como um evento.
+    interactionsCount: countInteractionEvents(weekInteractions),
     contactsEngaged: touchedIds.length,
     retomadas,
     novasConexoes: newContacts?.length || 0,
@@ -258,7 +260,7 @@ export default async function handler(req, res) {
 
       const [contacts, interactions, fullInteractions, alerts] = await Promise.all([
         sb(`contacts?user_id=eq.${profile.id}&select=id,name,created_at,proximity,ideal_frequency_days,last_interaction_at,next_action,next_action_date,birthday,influencia_pessoas,gera_oportunidade,abre_portas,momento_atual`),
-        sb(`interactions?user_id=eq.${profile.id}&created_at=gte.${weekAgoISO}&select=id`),
+        sb(`interactions?user_id=eq.${profile.id}&created_at=gte.${weekAgoISO}&select=id,tags`),
         // Histórico completo (sem filtro de data) — é o que o momentum
         // precisa pra calcular o ritmo real de cada relação. Separado da
         // busca acima porque aquela é só a contagem da semana, usada no
@@ -285,7 +287,7 @@ export default async function handler(req, res) {
       const abertura = weeklySummaryOpeningMessage(primeiroNome);
       const corpo = weeklySummaryBodyMessage({
         firstName: primeiroNome,
-        weekInteractionsCount: interactions?.length || 0,
+        weekInteractionsCount: countInteractionEvents(interactions),
         items,
         suggestion,
         ocultosPorFeedback,
