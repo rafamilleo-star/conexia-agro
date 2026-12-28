@@ -29,6 +29,8 @@ export default function AgendaTarefas({ userId }) {
   const [error, setError] = useState("");
   const [titulo, setTitulo] = useState("");
   const [prazo, setPrazo] = useState("");
+  const [hora, setHora] = useState("");
+  const [aviso, setAviso] = useState("");
   const [saving, setSaving] = useState(false);
   const [filtro, setFiltro] = useState("abertas"); // abertas | feitas | todas
   const [editingId, setEditingId] = useState(null);
@@ -70,15 +72,40 @@ export default function AgendaTarefas({ userId }) {
     }
   };
 
+  // Leva a tarefa para o Google Calendar (mesma gravação usada pelo WhatsApp).
+  // Não bloqueia a Agenda: a tarefa já está salva no CONEXIA de qualquer jeito.
+  const enviarAoGoogle = async (task, horario) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return;
+      const res = await fetch("/api/agenda-google-event", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ taskId: task.id, time: horario || null }),
+      });
+      const r = await res.json().catch(() => ({}));
+      if (r.ok) setAviso(horario ? "📆 Também salvo no Google Calendar." : "📆 Também salvo no Google Calendar, como evento de dia inteiro.");
+      else if (r.reason === "sem_conexao") setAviso("Conecte o Google Calendar no Perfil para a agenda ir também para lá.");
+      else if (r.reason === "reautorizar") setAviso("⚠️ Reautorize o Google Calendar no Perfil para liberar a gravação.");
+      else setAviso("⚠️ Salvo no CONEXIA, mas ainda não confirmado no Google Calendar.");
+    } catch {
+      setAviso("⚠️ Salvo no CONEXIA, mas ainda não confirmado no Google Calendar.");
+    }
+  };
+
   const addTask = async (e) => {
     e.preventDefault();
     const t = titulo.trim();
     if (!t || saving) return;
     setSaving(true);
     setError("");
+    setAviso("");
+    const horario = prazo && hora ? hora : "";
+    // Igual ao WhatsApp: o horário fica visível no título da tarefa.
+    const tituloFinal = horario ? `${t} (${horario})`.slice(0, 200) : t;
     const { data, error: err } = await supabase
       .from("tasks_agenda")
-      .insert({ user_id: userId, titulo: t, prazo: prazo || null, status: "pendente", origem: "app" })
+      .insert({ user_id: userId, titulo: tituloFinal, prazo: prazo || null, status: "pendente", origem: "app" })
       .select()
       .single();
     if (err) setError("Não foi possível salvar a tarefa. Tente novamente.");
@@ -86,6 +113,8 @@ export default function AgendaTarefas({ userId }) {
       setTasks((prev) => [...prev, data].sort((a, b) => (a.prazo || "9999").localeCompare(b.prazo || "9999")));
       setTitulo("");
       setPrazo("");
+      setHora("");
+      if (data?.prazo) await enviarAoGoogle(data, horario);
     }
     setSaving(false);
   };
@@ -189,6 +218,15 @@ export default function AgendaTarefas({ userId }) {
           onChange={(e) => setPrazo(e.target.value)}
           style={{ flex: "1 1 150px", background: C.sf, color: C.txt, border: `1px solid ${C.brd}`, borderRadius: 8, padding: "9px 12px", fontFamily: FONT, fontSize: 14, colorScheme: "dark" }}
         />
+        <input
+          type="time"
+          value={hora}
+          onChange={(e) => setHora(e.target.value)}
+          disabled={!prazo}
+          aria-label="Horário (opcional)"
+          title={prazo ? "Horário (opcional)" : "Escolha a data para informar o horário"}
+          style={{ flex: "1 1 110px", background: C.sf, color: C.txt, border: `1px solid ${C.brd}`, borderRadius: 8, padding: "9px 12px", fontFamily: FONT, fontSize: 14, colorScheme: "dark", opacity: prazo ? 1 : 0.5 }}
+        />
         <button
           type="submit"
           disabled={!titulo.trim() || saving}
@@ -209,6 +247,12 @@ export default function AgendaTarefas({ userId }) {
           </button>
         ))}
       </div>
+
+      {aviso && (
+        <div style={{ background: C.card, border: `1px solid ${C.brd}`, color: C.txM, borderRadius: 8, padding: "10px 12px", fontSize: 13, marginBottom: 12 }}>
+          {aviso}
+        </div>
+      )}
 
       {error && (
         <div style={{ background: C.corD, border: `1px solid ${C.cor}`, color: C.cor, borderRadius: 8, padding: "10px 12px", fontSize: 13, marginBottom: 12 }}>
