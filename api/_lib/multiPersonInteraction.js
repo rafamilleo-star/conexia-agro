@@ -33,7 +33,7 @@ export function normName(s) {
 }
 
 const CONNECTORS = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
-const tokens = (s) => normName(s).split(' ').filter(t => t && !CONNECTORS.has(t));
+export const tokens = (s) => normName(s).split(' ').filter(t => t && !CONNECTORS.has(t));
 
 export function formatList(names) {
   const list = (names || []).filter(Boolean);
@@ -154,24 +154,36 @@ export function resolveParticipants(names, contacts) {
   return { matched, ambiguous, missing };
 }
 
-// Junta ações register_interaction da mesma mensagem (a IA às vezes devolve
+// Junta ações do mesmo tipo vindas da mesma mensagem (a IA às vezes devolve
 // uma por pessoa) em uma só, para gravar um evento só e mandar uma resposta só.
-export function mergeInteractionIntents(list) {
-  const items = Array.isArray(list) ? list : [];
-  const inter = items.filter(i => i?.intent === 'register_interaction');
-  if (inter.length < 2) return items;
-  const base = { ...inter[0] };
+// Por padrão junta register_interaction; o cadastro múltiplo junta também
+// register_contact.
+export function mergeInteractionIntents(list, ...intents) {
+  let items = Array.isArray(list) ? list : [];
+  for (const intent of (intents.length ? intents : ['register_interaction'])) items = mergeSameIntent(items, intent);
+  return items;
+}
+
+function mergeSameIntent(items, intent) {
+  const same = items.filter(i => i?.intent === intent);
+  if (same.length < 2) return items;
+  const base = { ...same[0] };
   const names = [];
-  for (const i of inter) {
+  for (const i of same) {
     if (Array.isArray(i.contact_names)) names.push(...i.contact_names);
     if (i.contact_name) names.push(i.contact_name);
-    for (const k of ['note', 'next_action', 'next_action_date', 'interaction_type', 'sentiment', 'subject']) {
+    for (const k of ['note', 'next_action', 'next_action_date', 'interaction_type', 'sentiment', 'subject', 'category', 'how_met']) {
       if (!base[k] && i[k]) base[k] = i[k];
     }
   }
   base.contact_names = names;
-  const firstIndex = items.indexOf(inter[0]);
-  return items.filter((i, idx) => i?.intent !== 'register_interaction' || idx === firstIndex).map(i => (i === inter[0] ? base : i));
+  // Detalhes de cada pessoa (empresa, cargo...) para o cadastro não perder o
+  // que a IA separou por nome.
+  base.contact_details = same.filter(i => i.contact_name).map(i => ({
+    name: i.contact_name, company: i.company || null, role: i.role || null,
+    category: i.category || null, how_met: i.how_met || null,
+  }));
+  return items.filter(i => i?.intent !== intent || i === same[0]).map(i => (i === same[0] ? base : i));
 }
 
 // ── 3. Respostas às perguntas pendentes ───────────────────────
