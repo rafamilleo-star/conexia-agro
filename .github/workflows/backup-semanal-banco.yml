@@ -1,0 +1,101 @@
+name: Backup semanal do banco (cifrado)
+
+# Cópia completa do banco da CONÉXIA (estrutura, regras de acesso, funções e dados),
+# cifrada com senha antes de sair do servidor do GitHub.
+# O repositório é público: por isso nada do conteúdo aparece no log
+# e o arquivo guardado só abre com a senha BACKUP_PASSPHRASE.
+
+on:
+  schedule:
+    # Domingo, 06:30 em Brasília (09:30 UTC)
+    - cron: "30 9 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-semanal-banco
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Conferir os dois segredos
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Faltam os segredos SUPABASE_DB_URL e/ou BACKUP_PASSPHRASE em Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          if [ "${#BACKUP_PASSPHRASE}" -lt 20 ]; then
+            echo "::error::BACKUP_PASSPHRASE precisa ter pelo menos 20 caracteres."
+            exit 1
+          fi
+
+      - name: Instalar Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Instalar pg_dump 17 (mesma versão do banco)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Gerar a cópia (sem mostrar conteúdo no log)
+        run: |
+          set -euo pipefail
+          umask 077
+          DIA=$(TZ=America/Sao_Paulo date +%F)
+          echo "DIA=$DIA" >> "$GITHUB_ENV"
+          mkdir -p dump
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/roles.sql --role-only > /dev/null
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/schema.sql > /dev/null
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/data.sql --use-copy --data-only > /dev/null
+          # Contas de login (necessárias para os usuários voltarem a entrar após uma restauração)
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" --data-only --no-owner \
+            --table=auth.users --table=auth.identities -f dump/auth_users.sql
+          printf 'Projeto: goopogicgwqqovmphqrj\nGerado em: %s\nRestaurar: roles.sql, schema.sql, auth_users.sql, data.sql (nessa ordem)\n' \
+            "$(date -u +%FT%TZ)" > dump/LEIA-ME.txt
+
+      - name: Conferir se a cópia tem dados de verdade
+        run: |
+          set -euo pipefail
+          for f in roles.sql schema.sql data.sql auth_users.sql; do
+            test -s "dump/$f" || { echo "::error::$f saiu vazio"; exit 1; }
+          done
+          grep -qiE 'COPY "?public"?\."?profiles"?' dump/data.sql || { echo "::error::data.sql não tem a tabela profiles"; exit 1; }
+          grep -qiE 'COPY "?auth"?\."?users"?' dump/auth_users.sql || { echo "::error::auth_users.sql não tem auth.users"; exit 1; }
+          TAM=$(stat -c %s dump/data.sql)
+          if [ "$TAM" -lt 500000 ]; then
+            echo "::error::data.sql tem só $TAM bytes, menor que o esperado"; exit 1
+          fi
+          echo "Tamanhos (bytes):"; stat -c '%n %s' dump/*
+
+      - name: Compactar e cifrar (AES-256)
+        run: |
+          set -euo pipefail
+          umask 077
+          ARQ="conexia_backup_${DIA}.tar.gz.gpg"
+          tar -czf - -C dump . | gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 3 --symmetric --cipher-algo AES256 -o "$ARQ" 3<<<"$BACKUP_PASSPHRASE"
+          rm -rf dump
+          echo "ARQ=$ARQ" >> "$GITHUB_ENV"
+          echo "Arquivo cifrado: $ARQ ($(stat -c %s "$ARQ") bytes)"
+
+      - name: Guardar por 90 dias
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARQ }}
+          path: ${{ env.ARQ }}
+          retention-days: 90
+          if-no-files-found: error
+          compression-level: 0
