@@ -173,7 +173,7 @@ async function persistWeeklyEvolution(profile) {
 // valida auth.uid() = admin, e o cron não tem sessão de usuário.
 async function fetchOrgMembersOverview(organizationId) {
   const members = await sb(
-    `profiles?organization_id=eq.${organizationId}&org_role=eq.membro&org_consent_status=eq.accepted&select=id,first_name,onboarding_completed`
+    `profiles?organization_id=eq.${organizationId}&org_role=eq.membro&org_consent_status=eq.accepted&org_consent_version=gte.3&select=id,first_name,onboarding_completed`
   );
   if (!members || members.length === 0) return [];
 

@@ -454,6 +454,10 @@ function TeamTrendChart({ data, width = 640, height = 170 }) {
    categórico (Evoluindo/Estável/Perdendo/Sem dados). Cor por ESTADO
    (verde/âmbar/vermelho/cinza), não por dimensão — o que importa aqui é
    "onde a equipe está indo bem ou mal", não a identidade da dimensão. */
+// Versão do aviso do que o admin da organização vê. Subir este número (e o
+// mesmo valor em respond_to_org_invite) faz quem já aceitou ver o aviso novo
+// e aceitar de novo antes de qualquer dado continuar aparecendo pro admin.
+const ORG_CONSENT_VERSION = 3;
 const TEAM_STATE_RADIUS = { evoluindo: 100, estavel: 60, perdendo_intensidade: 30 };
 const TEAM_STATE_COLOR = { evoluindo: C.grn, estavel: C.amb, perdendo_intensidade: C.cor, sem_dados: C.txL };
 function TeamDimensionRadar({ observation, size = 128 }) {
@@ -3158,6 +3162,7 @@ function CRM({ profile, assessment, onReset, user, onProfileUpdate }) {
   const [orgOverviewError, setOrgOverviewError] = useState("");
   const [orgTrend, setOrgTrend] = useState(null);
   const [orgDeclineAlerts, setOrgDeclineAlerts] = useState(null);
+  const [orgValueRate, setOrgValueRate] = useState(null);
   const [orgInfo, setOrgInfo] = useState(null);
   const [orgCodeBusy, setOrgCodeBusy] = useState(false);
   const [orgCodeCopied, setOrgCodeCopied] = useState(false);
@@ -3686,14 +3691,21 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
       supabase.rpc("get_org_team_trend", { p_organization_id: profile.organization_id, p_weeks: 8 }),
       supabase.from("org_ai_insights").select("insight_text,generated_at,week").eq("organization_id", profile.organization_id).order("week", { ascending: false }).limit(1).maybeSingle(),
       supabase.rpc("get_org_decline_alerts", { p_organization_id: profile.organization_id }),
+      // Taxa de valor gerado só no agregado da equipe (piso de 3 pessoas no
+      // banco). Se a função ainda não existir no banco, o card some.
+      supabase.rpc("get_org_team_value_rate", { p_organization_id: profile.organization_id }),
     ])
-      .then(([overviewRes, orgRes, trendRes, insightRes, alertsRes]) => {
+      .then(([overviewRes, orgRes, trendRes, insightRes, alertsRes, valueRes]) => {
         if (overviewRes.error) { setOrgOverviewError(overviewRes.error.message || "Não foi possível carregar a visão da equipe."); return; }
         setOrgOverview(overviewRes.data || []);
         if (orgRes.data) { setOrgInfo(orgRes.data); setOrgNameDraft(orgRes.data.name || ""); }
         if (!trendRes.error) setOrgTrend(trendRes.data || []);
         if (!insightRes.error && insightRes.data) { setOrgAnalysisText(insightRes.data.insight_text); setOrgAnalysisGeneratedAt(insightRes.data.generated_at); }
         if (!alertsRes.error) setOrgDeclineAlerts(alertsRes.data || []);
+        if (!valueRes?.error) {
+          const row = Array.isArray(valueRes?.data) ? valueRes.data[0] : valueRes?.data;
+          setOrgValueRate(row && row.member_count >= 3 && row.interactions_count > 0 ? row : null);
+        }
       })
       .catch((e) => setOrgOverviewError(e?.message || "Não foi possível carregar a visão da equipe."))
       .finally(() => setOrgOverviewLoading(false));
@@ -3800,7 +3812,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
       const { error } = await supabase.rpc("respond_to_org_invite", { p_accept: accept });
       if (error) { console.error("[OrgConsent]", error); return; }
       if (accept) {
-        onProfileUpdate?.({ org_consent_status: "accepted", org_consent_at: new Date().toISOString() });
+        onProfileUpdate?.({ org_consent_status: "accepted", org_consent_at: new Date().toISOString(), org_consent_version: ORG_CONSENT_VERSION });
       } else {
         onProfileUpdate?.({ organization_id: null, org_role: null, org_consent_status: null, org_consent_at: null });
       }
@@ -4056,6 +4068,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
             {renderTeamStatCard("Carteira total da equipe", orgActivityStats.totalContacts, "contatos cadastrados")}
             {renderTeamStatCard("Interações (30 dias)", orgActivityStats.totalLast30d, `${orgActivityStats.totalInteractions} no histórico total`)}
             {renderTeamStatCard("Contas esfriando", orgActivityStats.totalCooling, "60+ dias sem interação", orgActivityStats.totalCooling > 0 ? C.cor : undefined)}
+            {orgValueRate && renderTeamStatCard("Valor gerado pela equipe", `${orgValueRate.value_rate}%`, "das interações da equipe, sem divisão por pessoa")}
           </div>
         )}
         {!orgOverviewLoading && !orgOverviewError && orgOverview && orgOverview.length > 0 && !orgTeamStats && (
@@ -4137,9 +4150,6 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
                     )}
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 4 }}>
-                    {(m.interactions_count ?? 0) > 0 && (
-                      <span style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txM }}><strong style={{ color: C.txt }}>{m.value_rate ?? 0}%</strong> das interações geraram valor</span>
-                    )}
                     <span style={{ fontFamily: "'DM Sans'", fontSize: 12, color: (m.weeks_with_data ?? 0) <= 2 ? C.amb : C.txM }}>
                       dado há <strong style={{ color: (m.weeks_with_data ?? 0) <= 2 ? C.amb : C.txt }}>{m.weeks_with_data ?? 0}</strong> {(m.weeks_with_data ?? 0) === 1 ? "semana" : "semanas"}
                     </span>
@@ -4435,7 +4445,7 @@ if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
             fica visível ao admin da organização. */}
         {profile?.organization_id && profile?.org_role === "membro" && (
           <div style={{ background: C.w06, border: `1px solid ${C.brd}`, borderRadius: 10, padding: "10px 14px", marginBottom: 14, fontFamily: "'DM Sans'", fontSize: 11, color: C.txM }}>
-            Sua organização tem acesso a um resumo categórico da sua tendência comportamental semanal (ex.: "Presença: Evoluindo") e à quantidade de contatos e interações que você registra. A identidade dos seus contatos e o conteúdo de conversas continuam privados.
+            Sua organização vê seu primeiro nome, seu arquétipo, o estado semanal de cada dimensão (ex.: "Presença: Evoluindo") e quantos contatos e interações você registra. Quem são seus contatos e o que foi dito em qualquer conversa continuam privados.
           </div>
         )}
 
@@ -5692,7 +5702,7 @@ ${MENTORIA_LINK || true ? `
         <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 14, padding: 20, marginTop: 16 }}>
           <div style={{ fontFamily: "'DM Sans'", fontSize: 11, fontWeight: 600, color: C.txL, textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 8 }}>Organização</div>
           <div style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, marginBottom: 14, lineHeight: 1.55 }}>
-            Seu admin vê um resumo categórico da sua tendência semanal por dimensão e a quantidade de contatos e interações que você registra. A identidade dos seus contatos e o conteúdo de qualquer conversa continuam privados. Você pode sair a qualquer momento — isso não afeta seus dados individuais.
+            Seu admin vê seu primeiro nome, seu arquétipo, o estado semanal de cada dimensão, há quantas semanas há leitura, se você concluiu o cadastro e quantos contatos e interações você registra (incluindo quantos contatos estão há 60 dias ou mais sem interação). Quem são seus contatos e o que foi dito em qualquer conversa continuam privados. Você pode sair a qualquer momento, sem perder seus dados.
           </div>
           <Btn variant="ghost" small onClick={leaveOrganization} disabled={orgConsentBusy}>Sair da organização</Btn>
         </div>
@@ -5785,12 +5795,12 @@ ${MENTORIA_LINK || true ? `
           silencioso. Sem X, sem clique-fora: só decide clicando num dos
           dois botões. Enquanto pending, o admin não vê nada desta pessoa
           (get_org_team_overview exige org_consent_status='accepted'). */}
-      {profile?.organization_id && profile?.org_consent_status === "pending" && profile?.org_role !== "admin" && (
+      {profile?.organization_id && profile?.org_role !== "admin" && (profile?.org_consent_status === "pending" || (profile?.org_consent_status === "accepted" && (profile?.org_consent_version ?? 0) < ORG_CONSENT_VERSION)) && (
         <div style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,.75)", backdropFilter: "blur(6px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
           <div style={{ background: C.card, border: `1px solid ${C.brdH}`, borderRadius: 16, width: "100%", maxWidth: 440, padding: 28 }}>
-            <h3 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 22, fontWeight: 700, color: C.txt, margin: "0 0 14px" }}>Sua organização convidou você</h3>
+            <h3 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 22, fontWeight: 700, color: C.txt, margin: "0 0 14px" }}>{profile?.org_consent_status === "accepted" ? "O aviso da sua organização foi atualizado" : "Sua organização convidou você"}</h3>
             <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, lineHeight: 1.6, margin: "0 0 10px" }}>
-              Se você aceitar, o admin da sua organização passa a ver um resumo <strong>categórico</strong> da sua tendência comportamental semanal por dimensão (ex.: "Presença: Evoluindo") e a <strong>quantidade</strong> de contatos e interações que você registra — nunca números de desempenho, nunca quem são seus contatos, nunca o conteúdo de nada.
+              Se você aceitar, o admin da sua organização passa a ver: seu <strong>primeiro nome</strong> e seu <strong>arquétipo</strong>; o <strong>estado semanal</strong> de cada dimensão (ex.: "Presença: Evoluindo") e há quantas semanas há leitura; se você concluiu o cadastro; e a <strong>quantidade</strong> de contatos e interações que você registra, incluindo quantos contatos estão há 60 dias ou mais sem interação. A parte das interações que gerou valor aparece só somada para a equipe toda, nunca por pessoa.
             </p>
             <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, lineHeight: 1.6, margin: "0 0 20px" }}>
               A identidade dos seus contatos e o que foi dito em qualquer conversa continuam 100% privados em qualquer um dos dois casos. Você pode sair da organização quando quiser, sem perder nada do seu {BRAND.name}.
