@@ -14,6 +14,8 @@ import MinhaEmpresaVe, { ITENS_VISIVEIS as ORG_ITENS_VISIVEIS } from './componen
 import CarteiraEmpresa from './components/empresa/CarteiraEmpresa';
 import ContaEmpresaContato from './components/empresa/ContaEmpresaContato';
 import MinhasContasEmpresa from './components/empresa/MinhasContasEmpresa';
+import FocoSemana from './components/empresa/FocoSemana';
+import MinhasAcoesEmpresa from './components/empresa/MinhasAcoesEmpresa';
 import ConexiaLabHome from './components/ConexiaLabHome';
 import ConexiaCircleNetwork from "./components/ConexiaCircleNetwork";
 import ContactCircleField from "./components/ContactCircleField";
@@ -4050,6 +4052,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         {isOrgAdmin && (
           <EmpresaEquipePanel organizationId={profile.organization_id} onChanged={() => setOrgOverview(null)} />
         )}
+        <FocoSemana organizationId={profile.organization_id} />
 
 
         {orgOverviewLoading && (
@@ -4330,6 +4333,8 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         whatsappEnabled={hasWhatsappAccess && Boolean(profile?.whatsapp)}
         onLogout={onReset}
         showMetrics={isMetricsAdmin}
+        showCompany={canViewOrg}
+        companySlot={profile?.organization_id && profile?.org_consent_status === "accepted" && profile?.org_role !== "admin" ? <MinhasAcoesEmpresa userId={user?.id} /> : null}
         onFirstPerson={() => setView('startNetwork')}
         onPerson={(id) => { setSelId(id); setRedeSubTab('pessoas'); setView('contacts'); }}
         onPrepare={(id) => {
@@ -4363,6 +4368,7 @@ if (target === 'plano') { setView('plano'); return; }
 if (target === 'agenda') { setView('agenda'); return; }
 if (target === 'perfil') { setView('perfil'); return; }
 if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
+if (target === 'empresa' && canViewOrg) { setView('empresa'); return; }
         }}
       />
     );
@@ -4451,6 +4457,9 @@ if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
           <div style={{ background: C.w06, border: `1px solid ${C.brd}`, borderRadius: 10, padding: "10px 14px", marginBottom: 14, fontFamily: "'DM Sans'", fontSize: 11, color: C.txM }}>
             O admin da sua organização e o gestor a quem você responde veem o andamento do seu método: arquétipo, estado semanal de cada dimensão, plano de 4 semanas e quantos contatos e interações você registra. Quem são seus contatos pessoais e o que foi dito em qualquer conversa continuam privados. A lista completa está em Perfil, em "O que minha empresa vê".
           </div>
+        )}
+        {profile?.organization_id && profile?.org_consent_status === "accepted" && profile?.org_role !== "admin" && (
+          <MinhasAcoesEmpresa userId={user?.id} />
         )}
 
 

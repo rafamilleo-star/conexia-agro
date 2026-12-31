@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { supabase } from '../../utils/supabase';
 import { C } from '../../utils/theme';
 import { DIMENSION_LABELS, DIM_KEYS } from '../../../shared/orgTeamStats.js';
+import AcoesPessoa from './AcoesPessoa';
 
 // "Entender" da aba Empresa: a página de uma pessoa para o admin ou o
 // gestor acima dela. Vem de get_member_detail(), que confere no banco se
@@ -142,6 +143,8 @@ export default function PessoaDetalhe({ memberId, onClose }) {
                 </>
               )}
             </div>
+
+            <AcoesPessoa memberId={memberId} detalhe={dado} />
 
             <div style={{ fontFamily: font, fontSize: 11, color: C.txL, lineHeight: 1.5 }}>
               Esta abertura ficou registrada, e {dado.first_name || 'a pessoa'} pode ver no próprio Perfil quem abriu a página dela e quando. Contatos, notas e conversas nunca aparecem aqui.
