@@ -11,6 +11,9 @@ import PlataformaEmpresasPanel from './components/empresa/PlataformaEmpresasPane
 import EquipeVer from './components/empresa/EquipeVer';
 import PessoaDetalhe from './components/empresa/PessoaDetalhe';
 import MinhaEmpresaVe, { ITENS_VISIVEIS as ORG_ITENS_VISIVEIS } from './components/empresa/MinhaEmpresaVe';
+import CarteiraEmpresa from './components/empresa/CarteiraEmpresa';
+import ContaEmpresaContato from './components/empresa/ContaEmpresaContato';
+import MinhasContasEmpresa from './components/empresa/MinhasContasEmpresa';
 import ConexiaLabHome from './components/ConexiaLabHome';
 import ConexiaCircleNetwork from "./components/ConexiaCircleNetwork";
 import ContactCircleField from "./components/ContactCircleField";
@@ -3216,7 +3219,7 @@ function CRM({ profile, assessment, onReset, user, onProfileUpdate }) {
   const [metrics, setMetrics] = useState(null);
   const [metricsLoading, setMetricsLoading] = useState(false);
   const [metricsErr, setMetricsErr] = useState("");
-  const [inf, setInf] = useState({ type: "mensagem", desc: "", sentiment: "positivo", tags: "", valueGen: false });
+  const [inf, setInf] = useState({ type: "mensagem", desc: "", sentiment: "positivo", tags: "", valueGen: false, shareTeam: false });
 
 
   // ── Computed plan ─────────────────────────────────────────
@@ -3505,6 +3508,9 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
       description: inf.desc.trim(), sentiment: inf.sentiment,
       tags: inf.tags ? inf.tags.split(",").map(t => t.trim()).filter(Boolean) : [],
       value_generated: inf.valueGen,
+      // Só vai no registro quando o contato é conta da empresa e a pessoa
+      // escolheu compartilhar; numa conta sem empresa o campo nem é enviado.
+      ...(inf.shareTeam && cts.find(c => c.id === intCid)?.org_account_id ? { shared_with_team: true } : {}),
     });
     // Atualiza last_interaction_at no contato (essencial para Health Score) e
     // limpa a próxima ação/data pendente — registrar uma interação resolve a
@@ -3545,7 +3551,7 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
         });
       } catch (e) { console.warn("[Make push interação]", e); }
     }
-    setInf({ type: "mensagem", desc: "", sentiment: "positivo", tags: "", valueGen: false });
+    setInf({ type: "mensagem", desc: "", sentiment: "positivo", tags: "", valueGen: false, shareTeam: false });
     setModal(null);
     await load();
     } finally {
@@ -3665,6 +3671,10 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
   const isOrgAdmin = Boolean(profile?.organization_id && profile?.org_role === "admin");
   const isOrgGestor = Boolean(profile?.organization_id && profile?.org_role === "gestor" && profile?.org_consent_status === "accepted");
   const canViewOrg = isOrgAdmin || isOrgGestor;
+  // Pode marcar contato como conta da empresa: admin, ou quem aceitou o
+  // aviso que cita a carteira (versão 5). Conta sem empresa: false.
+  const canMarkOrgAccount = Boolean(profile?.organization_id && profile?.org_consent_status === "accepted"
+    && (profile?.org_role === "admin" || (profile?.org_consent_version ?? 0) >= 5));
   // Navegação principal reorganizada em 3 âncoras (Hoje / Rede / Eu). Os ids
   // internos de view ("contacts", "perfil", "teia", "plano", "report", "ia")
   // continuam existindo exatamente como antes — só o que aparece na barra
@@ -4128,6 +4138,16 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
               </span>
             ))}
           </div>
+        )}
+
+
+        {!orgOverviewLoading && !orgOverviewError && orgOverview && (
+          <CarteiraEmpresa
+            organizationId={profile.organization_id}
+            isAdmin={isOrgAdmin}
+            people={orgOverview}
+            me={{ id: user?.id, name: profile?.first_name }}
+          />
         )}
 
 
@@ -4669,6 +4689,9 @@ if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
             {(sel.city || sel.stateCode) && <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 8, padding: "10px 12px" }}><div style={{ fontFamily: "'DM Sans'", fontSize: 10, fontWeight: 600, color: C.txL, marginBottom: 2 }}>📍 Localização</div><div style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txt }}>{[sel.city, sel.stateCode].filter(Boolean).join(", ")}</div></div>}
           </div>
           {sel.hobbies && <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 8, padding: 12, marginBottom: 10 }}><span style={{ fontFamily: "'DM Sans'", fontSize: 10, fontWeight: 600, color: C.amb }}>🎯 Hobbies: </span><span style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM }}>{sel.hobbies}</span></div>}
+          {canMarkOrgAccount && (
+            <ContaEmpresaContato contact={sel} onChanged={load} />
+          )}
           {sel.nextAction && (
             <div style={{ background: `${C.gold}08`, border: `1px solid ${C.gL}`, borderRadius: 8, padding: 12, marginBottom: 10 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
@@ -5693,6 +5716,7 @@ ${MENTORIA_LINK || true ? `
             <Btn variant="ghost" small onClick={leaveOrganization} disabled={orgConsentBusy}>Sair da organização</Btn>
           </div>
           {showOrgVisibility && <MinhaEmpresaVe />}
+          {(profile?.org_consent_version ?? 0) >= 5 && <MinhasContasEmpresa />}
         </div>
       )}
       {!profile?.organization_id && (
@@ -6151,6 +6175,14 @@ ${MENTORIA_LINK || true ? `
         <Inp label="O que aconteceu? *" value={inf.desc} onChange={v => setInf({ ...inf, desc: v })} placeholder="Descreva a interação..." textarea />
         <div style={{ marginBottom: 16 }}><label style={{ fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 500, color: C.txM, display: "block", marginBottom: 6 }}>Sentimento</label><div style={{ display: "flex", gap: 8 }}>{SENTS.map(s => <button key={s.value} onClick={() => setInf({ ...inf, sentiment: s.value })} style={{ flex: 1, background: inf.sentiment === s.value ? `${s.color}14` : C.sf, border: `1px solid ${inf.sentiment === s.value ? `${s.color}40` : C.brd}`, borderRadius: 6, padding: "10px 0", cursor: "pointer", textAlign: "center", fontFamily: "'DM Sans'", fontSize: 12, color: inf.sentiment === s.value ? s.color : C.txL }}>{s.icon} {s.label}</button>)}</div></div>
         <div style={{ marginBottom: 16 }}><button onClick={() => setInf({ ...inf, valueGen: !inf.valueGen })} style={{ display: "flex", alignItems: "center", gap: 10, background: inf.valueGen ? C.grnD : C.sf, border: `1px solid ${inf.valueGen ? `${C.grn}40` : C.brd}`, borderRadius: 8, padding: "12px 14px", cursor: "pointer", width: "100%" }}><span style={{ fontSize: 16 }}>{inf.valueGen ? "💎" : "○"}</span><span style={{ fontFamily: "'DM Sans'", fontSize: 13, color: inf.valueGen ? C.grn : C.txM }}>Gerei valor nesta interação</span></button></div>
+        {cts.find(c => c.id === intCid)?.org_account_id && (
+          <div style={{ marginBottom: 16 }}>
+            <button onClick={() => setInf({ ...inf, shareTeam: !inf.shareTeam })} style={{ display: "flex", alignItems: "center", gap: 10, background: inf.shareTeam ? C.gD : C.sf, border: `1px solid ${inf.shareTeam ? C.gL : C.brd}`, borderRadius: 8, padding: "12px 14px", cursor: "pointer", width: "100%", textAlign: "left" }}>
+              <span style={{ fontSize: 16 }}>{inf.shareTeam ? "🏢" : "○"}</span>
+              <span style={{ fontFamily: "'DM Sans'", fontSize: 13, color: inf.shareTeam ? C.gold : C.txM }}>Compartilhar o texto com a equipe <span style={{ color: C.txL, fontSize: 11 }}>(conta da empresa; sem marcar, a empresa vê só a data e o tipo)</span></span>
+            </button>
+          </div>
+        )}
         <Inp label="Tags (vírgula)" value={inf.tags} onChange={v => setInf({ ...inf, tags: v })} placeholder="café, projeto, follow-up..." />
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 8 }}><Btn variant="ghost" small onClick={() => setModal(null)}>Cancelar</Btn><Btn variant="success" small onClick={addI} disabled={!inf.desc.trim() || savingInteraction}>{savingInteraction ? "Registrando..." : "Registrar"}</Btn></div>
       </Modal>}
