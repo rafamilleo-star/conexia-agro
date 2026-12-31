@@ -8,6 +8,7 @@ import SignupAttributionPanel from './components/SignupAttributionPanel';
 import FinancialViabilityPanel from './components/FinancialViabilityPanel';
 import EmpresaEquipePanel from './components/empresa/EmpresaEquipePanel';
 import PlataformaEmpresasPanel from './components/empresa/PlataformaEmpresasPanel';
+import EquipeVer from './components/empresa/EquipeVer';
 import ConexiaLabHome from './components/ConexiaLabHome';
 import ConexiaCircleNetwork from "./components/ConexiaCircleNetwork";
 import ContactCircleField from "./components/ContactCircleField";
@@ -461,6 +462,8 @@ function TeamTrendChart({ data, width = 640, height = 170 }) {
 // e aceitar de novo antes de qualquer dado continuar aparecendo pro admin.
 // 4: o aviso passa a citar o gestor a quem a pessoa responde (fase 1a).
 const ORG_CONSENT_VERSION = 4;
+// Nome do arquétipo (como vem de profiles.profile_name) → chave em PROFILES.
+const PROFILE_KEY_BY_NAME = Object.fromEntries(Object.entries(PROFILES).map(([k, v]) => [v.name, k]));
 const TEAM_STATE_RADIUS = { evoluindo: 100, estavel: 60, perdendo_intensidade: 30 };
 const TEAM_STATE_COLOR = { evoluindo: C.grn, estavel: C.amb, perdendo_intensidade: C.cor, sem_dados: C.txL };
 function TeamDimensionRadar({ observation, size = 128 }) {
@@ -3166,6 +3169,7 @@ function CRM({ profile, assessment, onReset, user, onProfileUpdate }) {
   const [orgTrend, setOrgTrend] = useState(null);
   const [orgDeclineAlerts, setOrgDeclineAlerts] = useState(null);
   const [orgValueRate, setOrgValueRate] = useState(null);
+  const [orgActivity, setOrgActivity] = useState(null);
   const [orgInfo, setOrgInfo] = useState(null);
   const [orgCodeBusy, setOrgCodeBusy] = useState(false);
   const [orgCodeCopied, setOrgCodeCopied] = useState(false);
@@ -3703,14 +3707,18 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
       // Taxa de valor gerado só no agregado da equipe (piso de 3 pessoas no
       // banco). Se a função ainda não existir no banco, o card some.
       supabase.rpc("get_org_team_value_rate", { p_organization_id: profile.organization_id }),
+      // Ritmo de registro de cada pessoa (só contagens). Se a função ainda
+      // não existir no banco, o quadro de ritmo some e a lista segue.
+      supabase.rpc("get_org_team_activity", { p_organization_id: profile.organization_id }),
     ])
-      .then(([overviewRes, orgRes, trendRes, insightRes, alertsRes, valueRes]) => {
+      .then(([overviewRes, orgRes, trendRes, insightRes, alertsRes, valueRes, activityRes]) => {
         if (overviewRes.error) { setOrgOverviewError(overviewRes.error.message || "Não foi possível carregar a visão da equipe."); return; }
         setOrgOverview(overviewRes.data || []);
         if (orgRes.data) { setOrgInfo(orgRes.data); setOrgNameDraft(orgRes.data.name || ""); }
         if (!trendRes.error) setOrgTrend(trendRes.data || []);
         if (!insightRes.error && insightRes.data) { setOrgAnalysisText(insightRes.data.insight_text); setOrgAnalysisGeneratedAt(insightRes.data.generated_at); }
         if (!alertsRes.error) setOrgDeclineAlerts(alertsRes.data || []);
+        setOrgActivity(activityRes?.error ? null : (activityRes?.data || []));
         if (!valueRes?.error) {
           const row = Array.isArray(valueRes?.data) ? valueRes.data[0] : valueRes?.data;
           setOrgValueRate(row && row.member_count >= 3 && row.interactions_count > 0 ? row : null);
@@ -4040,20 +4048,6 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         )}
 
 
-        {orgDeclineAlerts && orgDeclineAlerts.length > 0 && (
-          <div style={{ background: `${C.cor}12`, border: `1px solid ${C.cor}50`, borderRadius: 12, padding: 16, marginBottom: 20 }}>
-            <div style={{ fontFamily: "'DM Sans'", fontSize: 11, fontWeight: 700, color: C.cor, textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 8 }}>⚠ Queda consecutiva detectada</div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              {orgDeclineAlerts.map((a) => (
-                <div key={a.dimension} style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txt }}>
-                  <strong>{a.member_count}</strong> {a.member_count === 1 ? "pessoa" : "pessoas"} com <strong>{DIMENSION_LABELS[a.dimension] || a.dimension}</strong> perdendo intensidade há 2+ semanas seguidas
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-
         {!orgOverviewLoading && !orgOverviewError && orgOverview && orgOverview.length === 0 && (
           <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 12, padding: 16, fontFamily: "'DM Sans'", fontSize: 13, color: C.txM }}>
             {isOrgAdmin ? "Nenhum membro vinculado a esta organização ainda." : "Ninguém responde a você ainda, ou as pessoas da sua equipe ainda não aceitaram o aviso atualizado."}
@@ -4132,47 +4126,13 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
 
 
         {!orgOverviewLoading && !orgOverviewError && orgOverview && orgOverview.length > 0 && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {orgOverview.map((m) => (
-              <div key={m.member_id} style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 12, padding: 18, display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap" }}>
-                {m.onboarding_completed && m.dimension_observation && (
-                  <TeamDimensionRadar observation={m.dimension_observation} />
-                )}
-                <div style={{ flex: 1, minWidth: 160 }}>
-                  <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
-                    <div style={{ fontFamily: "'DM Sans'", fontSize: 14, fontWeight: 700, color: C.txt }}>{m.first_name || "—"}</div>
-                    <div style={{ fontFamily: "'DM Sans'", fontSize: 11, color: C.txL }}>{m.profile_name || "Arquétipo pendente"}</div>
-                  </div>
-                  {!m.onboarding_completed ? (
-                    <div style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txL }}>Onboarding não concluído</div>
-                  ) : !m.dimension_observation ? (
-                    <div style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txL }}>Sem leitura semanal ainda</div>
-                  ) : null}
-                  {m.declining_dimensions && m.declining_dimensions.length > 0 && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-                      {m.declining_dimensions.map((dim) => (
-                        <span key={dim} style={{ fontFamily: "'DM Sans'", fontSize: 10, fontWeight: 600, color: C.cor, background: `${C.cor}15`, padding: "2px 8px", borderRadius: 20 }}>
-                          ⚠ {DIMENSION_LABELS[dim] || dim} em queda há 2+ semanas
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 8 }}>
-                    <span style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txM }}><strong style={{ color: C.txt }}>{m.contacts_count ?? 0}</strong> contatos</span>
-                    <span style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txM }}><strong style={{ color: C.txt }}>{m.interactions_count ?? 0}</strong> interações <span style={{ color: C.txL }}>({m.interactions_last_30d ?? 0} nos últimos 30d)</span></span>
-                    {(m.contacts_cooling_count ?? 0) > 0 && (
-                      <span style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.cor }}>{m.contacts_cooling_count} esfriando (60d+)</span>
-                    )}
-                  </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 4 }}>
-                    <span style={{ fontFamily: "'DM Sans'", fontSize: 12, color: (m.weeks_with_data ?? 0) <= 2 ? C.amb : C.txM }}>
-                      dado há <strong style={{ color: (m.weeks_with_data ?? 0) <= 2 ? C.amb : C.txt }}>{m.weeks_with_data ?? 0}</strong> {(m.weeks_with_data ?? 0) === 1 ? "semana" : "semanas"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          <EquipeVer
+            members={orgOverview}
+            activity={orgActivity}
+            declineAlerts={orgDeclineAlerts}
+            profileKeyByName={PROFILE_KEY_BY_NAME}
+            renderRadar={(obs) => <TeamDimensionRadar observation={obs} />}
+          />
         )}
       </div>
     );
