@@ -19,7 +19,7 @@ import { detectPatterns } from '../shared/relationshipPatternDetector.js';
 import { computeObservedDimensions } from '../shared/dimensionObservation.js';
 import { computeContactFrequencyStats } from '../shared/contactHealth.js';
 import { buildFeedbackMap } from '../shared/alertsFeedback.js';
-import { computeTeamStats, computeTeamAlerts } from '../shared/orgTeamStats.js';
+import { computeTeamStats, computeTeamAlerts, computeTeamWeekDelta, suggestManagerAction, reportingSubtree, DIMENSION_LABELS } from '../shared/orgTeamStats.js';
 import { countInteractionEvents } from './_lib/multiPersonInteraction.js';
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
@@ -171,10 +171,18 @@ async function persistWeeklyEvolution(profile) {
 // (id, first_name, onboarding_completed, dimension_observation, observation_history),
 // mas direto via service key — a RPC não dá pra chamar daqui porque ela
 // valida auth.uid() = admin, e o cron não tem sessão de usuário.
-async function fetchOrgMembersOverview(organizationId) {
-  const members = await sb(
-    `profiles?organization_id=eq.${organizationId}&org_role=in.(membro,gestor)&org_consent_status=eq.accepted&org_consent_version=gte.3&select=id,first_name,onboarding_completed`
+// managerId: quando vem, devolve só a equipe desse gestor (quem responde a
+// ele, direta ou indiretamente, com o aviso versão 4 ou mais), igual à aba
+// Empresa do gestor. Sem managerId, a empresa toda (visão do admin).
+async function fetchOrgMembersOverview(organizationId, managerId = null) {
+  let members = await sb(
+    `profiles?organization_id=eq.${organizationId}&org_role=in.(membro,gestor)&org_consent_status=eq.accepted&org_consent_version=gte.3&select=id,first_name,onboarding_completed,org_reports_to,org_consent_version`
   );
+  if (managerId) {
+    const all = await sb(`profiles?organization_id=eq.${organizationId}&select=id,org_reports_to`);
+    const equipe = new Set(reportingSubtree(all || [], managerId));
+    members = (members || []).filter((m) => equipe.has(m.id) && (m.org_consent_version || 0) >= 4 && m.id !== managerId);
+  }
   if (!members || members.length === 0) return [];
 
   const ids = members.map((m) => m.id);
@@ -209,12 +217,14 @@ async function fetchOrgMembersOverview(organizationId) {
 // Texto anexado ao resumo semanal do admin — mesma lógica de agregação da
 // aba Empresa (shared/orgTeamStats.js), nunca lista contato/interação/
 // conteúdo de conversa de ninguém, só o categórico já visível no app.
-async function buildOrgTeamSummarySection(organizationId) {
-  const members = await fetchOrgMembersOverview(organizationId);
+async function buildOrgTeamSummarySection(organizationId, managerId = null) {
+  const members = await fetchOrgMembersOverview(organizationId, managerId);
   if (members.length === 0) return null;
 
   const stats = computeTeamStats(members);
   const alerts = computeTeamAlerts(members, stats);
+  const delta = computeTeamWeekDelta(members);
+  const listar = (itens) => itens.slice(0, 3).map((x) => `${DIMENSION_LABELS[x.dim]} (${x.count} ${x.count === 1 ? 'pessoa' : 'pessoas'})`).join(', ');
 
   // Só contagens de pessoas, nunca pontuação ("10/10"): as diretrizes do
   // projeto proíbem scores numéricos visíveis ao usuário, e rótulos internos
@@ -226,12 +236,15 @@ async function buildOrgTeamSummarySection(organizationId) {
     `🏢 *Sua equipe* — ${stats.total} ${pessoas}`,
     `${stats.onboardingDone} ${stats.onboardingDone === 1 ? 'concluiu' : 'concluíram'} o cadastro, e ${stats.withObservation} ${stats.withObservation === 1 ? 'já tem' : 'já têm'} leitura semanal.`,
   ];
+  if (delta.melhorou.length) lines.push(`Melhorou na semana: ${listar(delta.melhorou)}.`);
+  if (delta.piorou.length) lines.push(`Piorou na semana: ${listar(delta.piorou)}.`);
   if (alerts.length > 0) {
     lines.push('Pontos de atenção:');
     alerts.forEach((a) => lines.push(`• ${a.text}`));
   } else {
     lines.push('Nenhum ponto de atenção esta semana.');
   }
+  lines.push(`Sugestão para a semana: ${suggestManagerAction(members, delta)}`);
   lines.push('Abra o app pra ver o detalhe por pessoa.');
 
   return lines.join('\n');
@@ -248,7 +261,7 @@ export default async function handler(req, res) {
     }
 
     const perfis = await sb(
-      `profiles?select=id,first_name,whatsapp,timezone,notifications_enabled,weekly_summary_enabled,whatsapp_opt_in,organization_id,org_role&onboarding_completed=eq.true&whatsapp=not.is.null&weekly_summary_enabled=eq.true`
+      `profiles?select=id,first_name,whatsapp,timezone,notifications_enabled,weekly_summary_enabled,whatsapp_opt_in,organization_id,org_role,org_consent_status&onboarding_completed=eq.true&whatsapp=not.is.null&weekly_summary_enabled=eq.true`
     );
 
     const elegiveis = (perfis || []).filter(p => isMonday(p.timezone));
@@ -304,6 +317,30 @@ export default async function handler(req, res) {
           if (orgSection) text += orgSection;
         } catch (err) {
           console.error('[relationship-weekly-summary-cron] resumo de equipe falhou para admin', profile.id, err);
+        }
+      }
+      // Gestor: a mesma seção, só com a equipe dele.
+      if (profile.org_role === 'gestor' && profile.organization_id && profile.org_consent_status === 'accepted') {
+        try {
+          const orgSection = await buildOrgTeamSummarySection(profile.organization_id, profile.id);
+          if (orgSection) text += orgSection;
+        } catch (err) {
+          console.error('[relationship-weekly-summary-cron] resumo de equipe falhou para gestor', profile.id, err);
+        }
+      }
+      // Reconhecimentos que a pessoa recebeu do gestor nos últimos 7 dias.
+      if (profile.organization_id && profile.org_role !== 'admin') {
+        try {
+          const recs = await sb(`org_recognitions?to_id=eq.${profile.id}&organization_id=eq.${profile.organization_id}&created_at=gte.${weekAgoISO}&select=message,from_id&order=created_at.desc&limit=3`);
+          if (recs && recs.length) {
+            const fromIds = [...new Set(recs.map((r) => r.from_id).filter(Boolean))];
+            const nomes = fromIds.length ? await sb(`profiles?id=in.(${fromIds.join(',')})&select=id,first_name`) : [];
+            const nomeDe = (id) => ((nomes || []).find((n) => n.id === id)?.first_name || '').trim().split(/\s+/)[0] || 'Seu gestor';
+            text += '\n\n🏅 *Reconhecimento do seu gestor*';
+            recs.forEach((r) => { text += `\n${nomeDe(r.from_id)}: ${r.message}`; });
+          }
+        } catch (err) {
+          console.error('[relationship-weekly-summary-cron] reconhecimentos falharam', profile.id, err);
         }
       }
 

@@ -16,6 +16,7 @@ import ContaEmpresaContato from './components/empresa/ContaEmpresaContato';
 import MinhasContasEmpresa from './components/empresa/MinhasContasEmpresa';
 import FocoSemana from './components/empresa/FocoSemana';
 import MinhasAcoesEmpresa from './components/empresa/MinhasAcoesEmpresa';
+import RelatorioDiretoria from './components/empresa/RelatorioDiretoria';
 import ConexiaLabHome from './components/ConexiaLabHome';
 import ConexiaCircleNetwork from "./components/ConexiaCircleNetwork";
 import ContactCircleField from "./components/ContactCircleField";
@@ -3181,6 +3182,7 @@ function CRM({ profile, assessment, onReset, user, onProfileUpdate }) {
   const [orgActivity, setOrgActivity] = useState(null);
   const [orgPersonId, setOrgPersonId] = useState(null);
   const [showOrgVisibility, setShowOrgVisibility] = useState(false);
+  const [showOrgReport, setShowOrgReport] = useState(false);
   const [orgInfo, setOrgInfo] = useState(null);
   const [orgCodeBusy, setOrgCodeBusy] = useState(false);
   const [orgCodeCopied, setOrgCodeCopied] = useState(false);
@@ -4049,6 +4051,14 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         )}
 
 
+        {isOrgAdmin && (
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+            <Btn small variant="secondary" onClick={() => setShowOrgReport(true)}>Relatório para a diretoria</Btn>
+          </div>
+        )}
+        {isOrgAdmin && showOrgReport && (
+          <RelatorioDiretoria organizationId={profile.organization_id} organizationName={orgInfo?.name} onClose={() => setShowOrgReport(false)} />
+        )}
         {isOrgAdmin && (
           <EmpresaEquipePanel organizationId={profile.organization_id} onChanged={() => setOrgOverview(null)} />
         )}
