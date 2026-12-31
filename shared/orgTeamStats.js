@@ -264,3 +264,75 @@ export function computeTeamContactFrequencyStats(members) {
   });
   return totals;
 }
+
+const STATE_RANK = { perdendo_intensidade: 0, estavel: 1, evoluindo: 2 };
+
+/**
+ * O que melhorou e o que piorou entre as duas últimas leituras de cada
+ * pessoa, por dimensão (contagem de pessoas). "sem_dados" não conta como
+ * mudança. Usado no resumo semanal do gestor.
+ */
+export function computeTeamWeekDelta(members) {
+  const melhorou = {};
+  const piorou = {};
+  (members || []).forEach((m) => {
+    const hist = m.observation_history || [];
+    if (hist.length < 2) return;
+    const atual = hist[hist.length - 1].observation || {};
+    const anterior = hist[hist.length - 2].observation || {};
+    DIM_KEYS.forEach((d) => {
+      const a = STATE_RANK[atual[d]?.state];
+      const b = STATE_RANK[anterior[d]?.state];
+      if (a === undefined || b === undefined || a === b) return;
+      if (a > b) melhorou[d] = (melhorou[d] || 0) + 1;
+      else piorou[d] = (piorou[d] || 0) + 1;
+    });
+  });
+  const ordenar = (obj) => Object.entries(obj).sort((x, y) => y[1] - x[1]).map(([dim, count]) => ({ dim, count }));
+  return { melhorou: ordenar(melhorou), piorou: ordenar(piorou) };
+}
+
+/**
+ * Uma ação sugerida ao gestor para a semana, a partir do que já está no
+ * painel. Sempre devolve uma frase.
+ */
+export function suggestManagerAction(members, delta) {
+  const sistemico = computeSystemicDropPatterns(members, 2)[0];
+  if (sistemico) {
+    return `${DIMENSION_LABELS[sistemico.dim]} caiu para ${sistemico.people.length} pessoas ao mesmo tempo: vale escolher essa dimensão como foco da semana.`;
+  }
+  const emQueda = (members || []).find((m) => (m.declining_dimensions || []).length > 0
+    || DIM_KEYS.some((d) => {
+      const h = m.observation_history || [];
+      return h.length >= 2 && h[h.length - 1].observation?.[d]?.state === 'perdendo_intensidade'
+        && h[h.length - 2].observation?.[d]?.state === 'perdendo_intensidade';
+    }));
+  if (emQueda) {
+    return `Abra a página de ${emQueda.first_name || 'quem está em queda'} e prepare a pauta da próxima conversa individual.`;
+  }
+  if (delta?.melhorou?.length) {
+    return `Reconheça quem evoluiu em ${DIMENSION_LABELS[delta.melhorou[0].dim]} nesta semana.`;
+  }
+  return 'Combine um foco da semana com a equipe.';
+}
+
+/**
+ * Ids de quem responde a `managerId`, direta ou indiretamente, a partir da
+ * lista de perfis da empresa ({ id, org_reports_to }). Protegido contra ciclo.
+ */
+export function reportingSubtree(profiles, managerId) {
+  const filhos = {};
+  (profiles || []).forEach((p) => {
+    if (!p.org_reports_to) return;
+    (filhos[p.org_reports_to] = filhos[p.org_reports_to] || []).push(p.id);
+  });
+  const vistos = new Set();
+  const fila = [...(filhos[managerId] || [])];
+  while (fila.length) {
+    const id = fila.shift();
+    if (vistos.has(id) || id === managerId) continue;
+    vistos.add(id);
+    (filhos[id] || []).forEach((f) => fila.push(f));
+  }
+  return [...vistos];
+}

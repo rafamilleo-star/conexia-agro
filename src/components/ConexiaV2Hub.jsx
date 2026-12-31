@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft, ArrowRight, Brain, CalendarDays, CheckCircle2,
-  MessageCircle, Plus, Sparkles, Target, Users, Info,
+  MessageCircle, Plus, Sparkles, Target, Users, Info, Building2,
 } from 'lucide-react';
 import useRelationshipIntelligence from '../lib/useRelationshipIntelligence.js';
 import { C } from '../utils/theme';
@@ -35,6 +35,9 @@ export default function ConexiaV2Hub({
   firstName = '', userId, contacts = [], interactions = [], isPro = false,
   hasVoiceAccess = false, whatsappEnabled = false, onNavigate,
   onFirstPerson, onPerson, onPrepare, onRegister, onLogout, showMetrics = false,
+  // Só para quem está numa empresa: atalho para a aba Empresa (admin e
+  // gestor) e o bloco da empresa (reconhecimentos, pauta, foco, meta).
+  showCompany = false, companySlot = null,
 }) {
   const [showCriterion, setShowCriterion] = useState(false);
   const [previewDismissed, setPreviewDismissed] = useState([]);
@@ -165,16 +168,16 @@ export default function ConexiaV2Hub({
         </section>
       )}
 
+      {companySlot && <section aria-label="Sua empresa" style={{ marginTop: 22 }}>{companySlot}</section>}
+
       <section aria-label="Ferramentas do CONÉXIA" style={{ marginTop: 22 }}>
         <h2 style={{ margin: '0 0 11px', fontFamily: SERIF, fontSize: 27, color: C.txt }}>Suas ferramentas</h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 9 }}>
-          {(showMetrics
-      ? [...TOOLS, {
-          id: "metrics",
-          name: "Métricas",
-          Icon: Target
-        }]
-      : TOOLS).map(({ id, name: title, Icon }) => (
+          {[
+            ...TOOLS,
+            ...(showCompany ? [{ id: 'empresa', name: 'Empresa', Icon: Building2 }] : []),
+            ...(showMetrics ? [{ id: 'metrics', name: 'Métricas', Icon: Target }] : []),
+          ].map(({ id, name: title, Icon }) => (
             <button key={id} type="button" onClick={() => navigate(id)}
               style={{ border: BORDER, borderRadius: 13, padding: '12px 4px', minHeight: 98,
                 background: C.card, color: C.txt, minWidth: 0, cursor: 'pointer',

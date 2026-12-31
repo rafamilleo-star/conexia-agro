@@ -112,7 +112,7 @@ export default async function handler(req, res) {
     for (const org of orgs || []) {
       try {
         const members = await sb(
-          `profiles?organization_id=eq.${org.id}&org_role=eq.membro&org_consent_status=eq.accepted&org_consent_version=gte.3&select=id`
+          `profiles?organization_id=eq.${org.id}&org_role=in.(membro,gestor)&org_consent_status=eq.accepted&org_consent_version=gte.3&select=id`
         );
         if (!members || members.length < 3) { results.skipped++; continue; }
         const memberIds = members.map((m) => m.id);

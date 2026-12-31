@@ -6,6 +6,17 @@ import ConexiaMarketing from './components/ConexiaMarketing';
 import SearchConsolePanel from './components/SearchConsolePanel';
 import SignupAttributionPanel from './components/SignupAttributionPanel';
 import FinancialViabilityPanel from './components/FinancialViabilityPanel';
+import EmpresaEquipePanel from './components/empresa/EmpresaEquipePanel';
+import PlataformaEmpresasPanel from './components/empresa/PlataformaEmpresasPanel';
+import EquipeVer from './components/empresa/EquipeVer';
+import PessoaDetalhe from './components/empresa/PessoaDetalhe';
+import MinhaEmpresaVe, { ITENS_VISIVEIS as ORG_ITENS_VISIVEIS } from './components/empresa/MinhaEmpresaVe';
+import CarteiraEmpresa from './components/empresa/CarteiraEmpresa';
+import ContaEmpresaContato from './components/empresa/ContaEmpresaContato';
+import MinhasContasEmpresa from './components/empresa/MinhasContasEmpresa';
+import FocoSemana from './components/empresa/FocoSemana';
+import MinhasAcoesEmpresa from './components/empresa/MinhasAcoesEmpresa';
+import RelatorioDiretoria from './components/empresa/RelatorioDiretoria';
 import ConexiaLabHome from './components/ConexiaLabHome';
 import ConexiaCircleNetwork from "./components/ConexiaCircleNetwork";
 import ContactCircleField from "./components/ContactCircleField";
@@ -457,7 +468,12 @@ function TeamTrendChart({ data, width = 640, height = 170 }) {
 // Versão do aviso do que o admin da organização vê. Subir este número (e o
 // mesmo valor em respond_to_org_invite) faz quem já aceitou ver o aviso novo
 // e aceitar de novo antes de qualquer dado continuar aparecendo pro admin.
-const ORG_CONSENT_VERSION = 3;
+// 4: o aviso passa a citar o gestor a quem a pessoa responde (fase 1a).
+// 5: cita também o plano de 4 semanas, as contas da empresa e o registro
+//    de quem abriu a página da pessoa (fase 1c).
+const ORG_CONSENT_VERSION = 5;
+// Nome do arquétipo (como vem de profiles.profile_name) → chave em PROFILES.
+const PROFILE_KEY_BY_NAME = Object.fromEntries(Object.entries(PROFILES).map(([k, v]) => [v.name, k]));
 const TEAM_STATE_RADIUS = { evoluindo: 100, estavel: 60, perdendo_intensidade: 30 };
 const TEAM_STATE_COLOR = { evoluindo: C.grn, estavel: C.amb, perdendo_intensidade: C.cor, sem_dados: C.txL };
 function TeamDimensionRadar({ observation, size = 128 }) {
@@ -3163,6 +3179,10 @@ function CRM({ profile, assessment, onReset, user, onProfileUpdate }) {
   const [orgTrend, setOrgTrend] = useState(null);
   const [orgDeclineAlerts, setOrgDeclineAlerts] = useState(null);
   const [orgValueRate, setOrgValueRate] = useState(null);
+  const [orgActivity, setOrgActivity] = useState(null);
+  const [orgPersonId, setOrgPersonId] = useState(null);
+  const [showOrgVisibility, setShowOrgVisibility] = useState(false);
+  const [showOrgReport, setShowOrgReport] = useState(false);
   const [orgInfo, setOrgInfo] = useState(null);
   const [orgCodeBusy, setOrgCodeBusy] = useState(false);
   const [orgCodeCopied, setOrgCodeCopied] = useState(false);
@@ -3203,7 +3223,7 @@ function CRM({ profile, assessment, onReset, user, onProfileUpdate }) {
   const [metrics, setMetrics] = useState(null);
   const [metricsLoading, setMetricsLoading] = useState(false);
   const [metricsErr, setMetricsErr] = useState("");
-  const [inf, setInf] = useState({ type: "mensagem", desc: "", sentiment: "positivo", tags: "", valueGen: false });
+  const [inf, setInf] = useState({ type: "mensagem", desc: "", sentiment: "positivo", tags: "", valueGen: false, shareTeam: false });
 
 
   // ── Computed plan ─────────────────────────────────────────
@@ -3492,6 +3512,9 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
       description: inf.desc.trim(), sentiment: inf.sentiment,
       tags: inf.tags ? inf.tags.split(",").map(t => t.trim()).filter(Boolean) : [],
       value_generated: inf.valueGen,
+      // Só vai no registro quando o contato é conta da empresa e a pessoa
+      // escolheu compartilhar; numa conta sem empresa o campo nem é enviado.
+      ...(inf.shareTeam && cts.find(c => c.id === intCid)?.org_account_id ? { shared_with_team: true } : {}),
     });
     // Atualiza last_interaction_at no contato (essencial para Health Score) e
     // limpa a próxima ação/data pendente — registrar uma interação resolve a
@@ -3532,7 +3555,7 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
         });
       } catch (e) { console.warn("[Make push interação]", e); }
     }
-    setInf({ type: "mensagem", desc: "", sentiment: "positivo", tags: "", valueGen: false });
+    setInf({ type: "mensagem", desc: "", sentiment: "positivo", tags: "", valueGen: false, shareTeam: false });
     setModal(null);
     await load();
     } finally {
@@ -3647,6 +3670,15 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
   const sc = assessment?.scores || {};
   const admin = isAdmin(profile?.email);
   const isMetricsAdmin = isAdminEmail(user?.email);
+  // Aba Empresa: admin vê a empresa toda; gestor vê só quem responde a ele
+  // (o banco aplica o escopo em cada função). Conta sem empresa: false.
+  const isOrgAdmin = Boolean(profile?.organization_id && profile?.org_role === "admin");
+  const isOrgGestor = Boolean(profile?.organization_id && profile?.org_role === "gestor" && profile?.org_consent_status === "accepted");
+  const canViewOrg = isOrgAdmin || isOrgGestor;
+  // Pode marcar contato como conta da empresa: admin, ou quem aceitou o
+  // aviso que cita a carteira (versão 5). Conta sem empresa: false.
+  const canMarkOrgAccount = Boolean(profile?.organization_id && profile?.org_consent_status === "accepted"
+    && (profile?.org_role === "admin" || (profile?.org_consent_version ?? 0) >= 5));
   // Navegação principal reorganizada em 3 âncoras (Hoje / Rede / Eu). Os ids
   // internos de view ("contacts", "perfil", "teia", "plano", "report", "ia")
   // continuam existindo exatamente como antes — só o que aparece na barra
@@ -3667,7 +3699,7 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
     ...(admin ? [{ id: "mentor", icon: "👁", label: "Mentor" }] : []),
     ...(admin ? [{ id: "export", icon: "⬇", label: "Exportar" }] : []),
     ...(isMetricsAdmin ? [{ id: "metrics", icon: "📊", label: "Métricas" }] : []),
-    ...(profile?.organization_id && profile?.org_role === "admin" ? [{ id: "empresa", icon: "🏢", label: "Empresa" }] : []),
+    ...(canViewOrg ? [{ id: "empresa", icon: "🏢", label: "Empresa" }] : []),
   ];
 
 
@@ -3681,27 +3713,32 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
   // que nunca expõe contacts/interactions/email — só arquétipo e o estado
   // categórico semanal já computado por relationship-weekly-summary-cron.js.
   useEffect(() => {
-    if (view !== "empresa" || !profile?.organization_id || profile?.org_role !== "admin") return;
+    if (view !== "empresa" || !canViewOrg) return;
     if (orgOverview || orgOverviewLoading) return;
     setOrgOverviewLoading(true);
     setOrgOverviewError("");
     Promise.all([
       supabase.rpc("get_org_team_overview", { p_organization_id: profile.organization_id }),
-      supabase.from("organizations").select("name,invite_code").eq("id", profile.organization_id).maybeSingle(),
+      // Nome, código e análise de IA da empresa toda: só o admin.
+      isOrgAdmin ? supabase.from("organizations").select("name,invite_code").eq("id", profile.organization_id).maybeSingle() : Promise.resolve({ data: null }),
       supabase.rpc("get_org_team_trend", { p_organization_id: profile.organization_id, p_weeks: 8 }),
-      supabase.from("org_ai_insights").select("insight_text,generated_at,week").eq("organization_id", profile.organization_id).order("week", { ascending: false }).limit(1).maybeSingle(),
+      isOrgAdmin ? supabase.from("org_ai_insights").select("insight_text,generated_at,week").eq("organization_id", profile.organization_id).order("week", { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null }),
       supabase.rpc("get_org_decline_alerts", { p_organization_id: profile.organization_id }),
       // Taxa de valor gerado só no agregado da equipe (piso de 3 pessoas no
       // banco). Se a função ainda não existir no banco, o card some.
       supabase.rpc("get_org_team_value_rate", { p_organization_id: profile.organization_id }),
+      // Ritmo de registro de cada pessoa (só contagens). Se a função ainda
+      // não existir no banco, o quadro de ritmo some e a lista segue.
+      supabase.rpc("get_org_team_activity", { p_organization_id: profile.organization_id }),
     ])
-      .then(([overviewRes, orgRes, trendRes, insightRes, alertsRes, valueRes]) => {
+      .then(([overviewRes, orgRes, trendRes, insightRes, alertsRes, valueRes, activityRes]) => {
         if (overviewRes.error) { setOrgOverviewError(overviewRes.error.message || "Não foi possível carregar a visão da equipe."); return; }
         setOrgOverview(overviewRes.data || []);
         if (orgRes.data) { setOrgInfo(orgRes.data); setOrgNameDraft(orgRes.data.name || ""); }
         if (!trendRes.error) setOrgTrend(trendRes.data || []);
         if (!insightRes.error && insightRes.data) { setOrgAnalysisText(insightRes.data.insight_text); setOrgAnalysisGeneratedAt(insightRes.data.generated_at); }
         if (!alertsRes.error) setOrgDeclineAlerts(alertsRes.data || []);
+        setOrgActivity(activityRes?.error ? null : (activityRes?.data || []));
         if (!valueRes?.error) {
           const row = Array.isArray(valueRes?.data) ? valueRes.data[0] : valueRes?.data;
           setOrgValueRate(row && row.member_count >= 3 && row.interactions_count > 0 ? row : null);
@@ -3709,7 +3746,7 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
       })
       .catch((e) => setOrgOverviewError(e?.message || "Não foi possível carregar a visão da equipe."))
       .finally(() => setOrgOverviewLoading(false));
-  }, [view, profile?.organization_id, profile?.org_role, orgOverview, orgOverviewLoading]);
+  }, [view, canViewOrg, isOrgAdmin, profile?.organization_id, profile?.org_role, orgOverview, orgOverviewLoading]);
 
 
   const regenerateOrgCode = async () => {
@@ -3972,7 +4009,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
   const renderEmpresa = () => {
     return (
       <div>
-        <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, fontWeight: 700, color: C.txt, margin: "0 0 4px" }}>Visão Empresa</h2>
+        <h2 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, fontWeight: 700, color: C.txt, margin: "0 0 4px" }}>{isOrgAdmin ? "Visão Empresa" : "Sua equipe"}</h2>
         {orgInfo && (
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
             {orgNameEditing ? (
@@ -3994,6 +4031,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
           </div>
         )}
         <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, margin: "0 0 20px", maxWidth: 560 }}>
+          {isOrgGestor && "Aqui aparecem só as pessoas que respondem a você, direta ou indiretamente, e que já aceitaram o aviso atualizado da empresa. "}
           Estado comportamental semanal e volume de atividade da sua equipe — categórico e quantitativo, nunca identidade ou conteúdo. Quem são os contatos de cada pessoa e o que foi dito em qualquer conversa nunca aparecem aqui.
         </p>
 
@@ -4013,6 +4051,20 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         )}
 
 
+        {isOrgAdmin && (
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 12 }}>
+            <Btn small variant="secondary" onClick={() => setShowOrgReport(true)}>Relatório para a diretoria</Btn>
+          </div>
+        )}
+        {isOrgAdmin && showOrgReport && (
+          <RelatorioDiretoria organizationId={profile.organization_id} organizationName={orgInfo?.name} onClose={() => setShowOrgReport(false)} />
+        )}
+        {isOrgAdmin && (
+          <EmpresaEquipePanel organizationId={profile.organization_id} onChanged={() => setOrgOverview(null)} />
+        )}
+        <FocoSemana organizationId={profile.organization_id} />
+
+
         {orgOverviewLoading && (
           <div style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM }}>Carregando…</div>
         )}
@@ -4025,23 +4077,9 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         )}
 
 
-        {orgDeclineAlerts && orgDeclineAlerts.length > 0 && (
-          <div style={{ background: `${C.cor}12`, border: `1px solid ${C.cor}50`, borderRadius: 12, padding: 16, marginBottom: 20 }}>
-            <div style={{ fontFamily: "'DM Sans'", fontSize: 11, fontWeight: 700, color: C.cor, textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 8 }}>⚠ Queda consecutiva detectada</div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              {orgDeclineAlerts.map((a) => (
-                <div key={a.dimension} style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txt }}>
-                  <strong>{a.member_count}</strong> {a.member_count === 1 ? "pessoa" : "pessoas"} com <strong>{DIMENSION_LABELS[a.dimension] || a.dimension}</strong> perdendo intensidade há 2+ semanas seguidas
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-
         {!orgOverviewLoading && !orgOverviewError && orgOverview && orgOverview.length === 0 && (
           <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 12, padding: 16, fontFamily: "'DM Sans'", fontSize: 13, color: C.txM }}>
-            Nenhum membro vinculado a esta organização ainda.
+            {isOrgAdmin ? "Nenhum membro vinculado a esta organização ainda." : "Ninguém responde a você ainda, ou as pessoas da sua equipe ainda não aceitaram o aviso atualizado."}
           </div>
         )}
 
@@ -4086,7 +4124,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         )}
 
 
-        {orgTeamStats && (
+        {isOrgAdmin && orgTeamStats && (
           <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 12, padding: 18, marginBottom: 20 }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: orgAnalysisText || orgAnalysisLoading || orgAnalysisError ? 12 : 0 }}>
               <div style={{ fontFamily: "'DM Sans'", fontSize: 11, fontWeight: 600, color: C.txL, textTransform: "uppercase", letterSpacing: ".06em" }}>
@@ -4116,49 +4154,27 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         )}
 
 
-        {!orgOverviewLoading && !orgOverviewError && orgOverview && orgOverview.length > 0 && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {orgOverview.map((m) => (
-              <div key={m.member_id} style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 12, padding: 18, display: "flex", gap: 18, alignItems: "center", flexWrap: "wrap" }}>
-                {m.onboarding_completed && m.dimension_observation && (
-                  <TeamDimensionRadar observation={m.dimension_observation} />
-                )}
-                <div style={{ flex: 1, minWidth: 160 }}>
-                  <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
-                    <div style={{ fontFamily: "'DM Sans'", fontSize: 14, fontWeight: 700, color: C.txt }}>{m.first_name || "—"}</div>
-                    <div style={{ fontFamily: "'DM Sans'", fontSize: 11, color: C.txL }}>{m.profile_name || "Arquétipo pendente"}</div>
-                  </div>
-                  {!m.onboarding_completed ? (
-                    <div style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txL }}>Onboarding não concluído</div>
-                  ) : !m.dimension_observation ? (
-                    <div style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txL }}>Sem leitura semanal ainda</div>
-                  ) : null}
-                  {m.declining_dimensions && m.declining_dimensions.length > 0 && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-                      {m.declining_dimensions.map((dim) => (
-                        <span key={dim} style={{ fontFamily: "'DM Sans'", fontSize: 10, fontWeight: 600, color: C.cor, background: `${C.cor}15`, padding: "2px 8px", borderRadius: 20 }}>
-                          ⚠ {DIMENSION_LABELS[dim] || dim} em queda há 2+ semanas
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 8 }}>
-                    <span style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txM }}><strong style={{ color: C.txt }}>{m.contacts_count ?? 0}</strong> contatos</span>
-                    <span style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txM }}><strong style={{ color: C.txt }}>{m.interactions_count ?? 0}</strong> interações <span style={{ color: C.txL }}>({m.interactions_last_30d ?? 0} nos últimos 30d)</span></span>
-                    {(m.contacts_cooling_count ?? 0) > 0 && (
-                      <span style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.cor }}>{m.contacts_cooling_count} esfriando (60d+)</span>
-                    )}
-                  </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 14, marginTop: 4 }}>
-                    <span style={{ fontFamily: "'DM Sans'", fontSize: 12, color: (m.weeks_with_data ?? 0) <= 2 ? C.amb : C.txM }}>
-                      dado há <strong style={{ color: (m.weeks_with_data ?? 0) <= 2 ? C.amb : C.txt }}>{m.weeks_with_data ?? 0}</strong> {(m.weeks_with_data ?? 0) === 1 ? "semana" : "semanas"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+        {!orgOverviewLoading && !orgOverviewError && orgOverview && (
+          <CarteiraEmpresa
+            organizationId={profile.organization_id}
+            isAdmin={isOrgAdmin}
+            people={orgOverview}
+            me={{ id: user?.id, name: profile?.first_name }}
+          />
         )}
+
+
+        {!orgOverviewLoading && !orgOverviewError && orgOverview && orgOverview.length > 0 && (
+          <EquipeVer
+            members={orgOverview}
+            activity={orgActivity}
+            declineAlerts={orgDeclineAlerts}
+            profileKeyByName={PROFILE_KEY_BY_NAME}
+            renderRadar={(obs) => <TeamDimensionRadar observation={obs} />}
+            onOpenPerson={(m) => setOrgPersonId(m.member_id)}
+          />
+        )}
+        {orgPersonId && <PessoaDetalhe memberId={orgPersonId} onClose={() => setOrgPersonId(null)} />}
       </div>
     );
   };
@@ -4230,7 +4246,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         <div style={{ fontFamily: "'DM Sans'", fontSize: 26, fontWeight: 700, color: danger ? C.cor : C.txt }}>{value}</div>
       </div>
     );
-    const sourceLabels = { access_key: "Convite (grátis)", admin: "Concedido (admin)", stripe: "Stripe", stripe_test: "Teste Stripe", demo: "Demo", desconhecido: "Desconhecido" };
+    const sourceLabels = { access_key: "Convite (grátis)", admin: "Concedido (admin)", organization: "Empresa", stripe: "Stripe", stripe_test: "Teste Stripe", demo: "Demo", desconhecido: "Desconhecido" };
 
 
     return (
@@ -4296,6 +4312,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         )}
      {isMetricsAdmin && <FinancialViabilityPanel testerEmails={ADMIN_EMAILS}/>}
      {isMetricsAdmin && <SignupAttributionPanel/>}
+     {isMetricsAdmin && <PlataformaEmpresasPanel/>}
      {isMetricsAdmin && <SearchConsolePanel/>}  </div>
     );
   };
@@ -4326,6 +4343,8 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         whatsappEnabled={hasWhatsappAccess && Boolean(profile?.whatsapp)}
         onLogout={onReset}
         showMetrics={isMetricsAdmin}
+        showCompany={canViewOrg}
+        companySlot={profile?.organization_id && profile?.org_consent_status === "accepted" && profile?.org_role !== "admin" ? <MinhasAcoesEmpresa userId={user?.id} /> : null}
         onFirstPerson={() => setView('startNetwork')}
         onPerson={(id) => { setSelId(id); setRedeSubTab('pessoas'); setView('contacts'); }}
         onPrepare={(id) => {
@@ -4359,6 +4378,7 @@ if (target === 'plano') { setView('plano'); return; }
 if (target === 'agenda') { setView('agenda'); return; }
 if (target === 'perfil') { setView('perfil'); return; }
 if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
+if (target === 'empresa' && canViewOrg) { setView('empresa'); return; }
         }}
       />
     );
@@ -4425,7 +4445,7 @@ if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
             if (area === 'profile') { setView('perfil'); return; }
             if (area === 'report') { setInsightsSubTab('report'); setView('insights'); return; }
             if (area === 'plan') { setInsightsSubTab('plano'); setView('insights'); return; }
-            if (area === 'company' && profile?.organization_id && profile?.org_role === 'admin') { setView('empresa'); return; }
+            if (area === 'company' && canViewOrg) { setView('empresa'); return; }
             const section = { insights: 'insights', goals: 'metas', briefing: 'briefing', calendar: 'agenda' }[area];
             if (section && isPro) { setDannaIaSection(section); setInsightsSubTab('ia'); setView('insights'); }
           }}
@@ -4443,10 +4463,13 @@ if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
         {/* Transparência LGPD: o membro precisa saber que o
             estado categórico semanal (nunca contatos/interações/conteúdo)
             fica visível ao admin da organização. */}
-        {profile?.organization_id && profile?.org_role === "membro" && (
+        {profile?.organization_id && (profile?.org_role === "membro" || profile?.org_role === "gestor") && (
           <div style={{ background: C.w06, border: `1px solid ${C.brd}`, borderRadius: 10, padding: "10px 14px", marginBottom: 14, fontFamily: "'DM Sans'", fontSize: 11, color: C.txM }}>
-            Sua organização vê seu primeiro nome, seu arquétipo, o estado semanal de cada dimensão (ex.: "Presença: Evoluindo") e quantos contatos e interações você registra. Quem são seus contatos e o que foi dito em qualquer conversa continuam privados.
+            O admin da sua organização e o gestor a quem você responde veem o andamento do seu método: arquétipo, estado semanal de cada dimensão, plano de 4 semanas e quantos contatos e interações você registra. Quem são seus contatos pessoais e o que foi dito em qualquer conversa continuam privados. A lista completa está em Perfil, em "O que minha empresa vê".
           </div>
+        )}
+        {profile?.organization_id && profile?.org_consent_status === "accepted" && profile?.org_role !== "admin" && (
+          <MinhasAcoesEmpresa userId={user?.id} />
         )}
 
 
@@ -4685,6 +4708,9 @@ if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
             {(sel.city || sel.stateCode) && <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 8, padding: "10px 12px" }}><div style={{ fontFamily: "'DM Sans'", fontSize: 10, fontWeight: 600, color: C.txL, marginBottom: 2 }}>📍 Localização</div><div style={{ fontFamily: "'DM Sans'", fontSize: 12, color: C.txt }}>{[sel.city, sel.stateCode].filter(Boolean).join(", ")}</div></div>}
           </div>
           {sel.hobbies && <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 8, padding: 12, marginBottom: 10 }}><span style={{ fontFamily: "'DM Sans'", fontSize: 10, fontWeight: 600, color: C.amb }}>🎯 Hobbies: </span><span style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM }}>{sel.hobbies}</span></div>}
+          {canMarkOrgAccount && (
+            <ContaEmpresaContato contact={sel} onChanged={load} />
+          )}
           {sel.nextAction && (
             <div style={{ background: `${C.gold}08`, border: `1px solid ${C.gL}`, borderRadius: 8, padding: 12, marginBottom: 10 }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 8 }}>
@@ -5698,13 +5724,18 @@ ${MENTORIA_LINK || true ? `
         openAccessKey={openAccessKey}
         archetype={pf}
       />
-      {profile?.organization_id && profile?.org_role === "membro" && profile?.org_consent_status === "accepted" && (
+      {profile?.organization_id && (profile?.org_role === "membro" || profile?.org_role === "gestor") && profile?.org_consent_status === "accepted" && (
         <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 14, padding: 20, marginTop: 16 }}>
           <div style={{ fontFamily: "'DM Sans'", fontSize: 11, fontWeight: 600, color: C.txL, textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 8 }}>Organização</div>
           <div style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, marginBottom: 14, lineHeight: 1.55 }}>
-            Seu admin vê seu primeiro nome, seu arquétipo, o estado semanal de cada dimensão, há quantas semanas há leitura, se você concluiu o cadastro e quantos contatos e interações você registra (incluindo quantos contatos estão há 60 dias ou mais sem interação). Quem são seus contatos e o que foi dito em qualquer conversa continuam privados. Você pode sair a qualquer momento, sem perder seus dados.
+            O admin da sua organização e o gestor a quem você responde (e quem estiver acima dele) veem o andamento do seu método, nunca os seus contatos pessoais nem o que foi dito nas conversas. Você pode sair a qualquer momento, sem perder seus dados.
           </div>
-          <Btn variant="ghost" small onClick={leaveOrganization} disabled={orgConsentBusy}>Sair da organização</Btn>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Btn variant="secondary" small onClick={() => setShowOrgVisibility((v) => !v)}>{showOrgVisibility ? "Fechar" : "O que minha empresa vê"}</Btn>
+            <Btn variant="ghost" small onClick={leaveOrganization} disabled={orgConsentBusy}>Sair da organização</Btn>
+          </div>
+          {showOrgVisibility && <MinhaEmpresaVe />}
+          {(profile?.org_consent_version ?? 0) >= 5 && <MinhasContasEmpresa />}
         </div>
       )}
       {!profile?.organization_id && (
@@ -5797,13 +5828,19 @@ ${MENTORIA_LINK || true ? `
           (get_org_team_overview exige org_consent_status='accepted'). */}
       {profile?.organization_id && profile?.org_role !== "admin" && (profile?.org_consent_status === "pending" || (profile?.org_consent_status === "accepted" && (profile?.org_consent_version ?? 0) < ORG_CONSENT_VERSION)) && (
         <div style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,.75)", backdropFilter: "blur(6px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-          <div style={{ background: C.card, border: `1px solid ${C.brdH}`, borderRadius: 16, width: "100%", maxWidth: 440, padding: 28 }}>
+          <div style={{ background: C.card, border: `1px solid ${C.brdH}`, borderRadius: 16, width: "100%", maxWidth: 480, maxHeight: "90vh", overflowY: "auto", padding: 28 }}>
             <h3 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 22, fontWeight: 700, color: C.txt, margin: "0 0 14px" }}>{profile?.org_consent_status === "accepted" ? "O aviso da sua organização foi atualizado" : "Sua organização convidou você"}</h3>
             <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, lineHeight: 1.6, margin: "0 0 10px" }}>
-              Se você aceitar, o admin da sua organização passa a ver: seu <strong>primeiro nome</strong> e seu <strong>arquétipo</strong>; o <strong>estado semanal</strong> de cada dimensão (ex.: "Presença: Evoluindo") e há quantas semanas há leitura; se você concluiu o cadastro; e a <strong>quantidade</strong> de contatos e interações que você registra, incluindo quantos contatos estão há 60 dias ou mais sem interação. A parte das interações que gerou valor aparece só somada para a equipe toda, nunca por pessoa.
+              Se você aceitar, o admin da sua organização e, se houver, o gestor a quem você responde (e quem estiver acima dele) passam a ver:
+            </p>
+            <ul style={{ fontFamily: "'DM Sans'", fontSize: 12.5, color: C.txM, lineHeight: 1.55, margin: "0 0 10px", paddingLeft: 18 }}>
+              {ORG_ITENS_VISIVEIS.map((t) => <li key={t}>{t}</li>)}
+            </ul>
+            <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, lineHeight: 1.6, margin: "0 0 10px" }}>
+              Cada vez que alguém abre a sua página, isso fica registrado, e você vê o histórico em Perfil, no quadro da organização.
             </p>
             <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, lineHeight: 1.6, margin: "0 0 20px" }}>
-              A identidade dos seus contatos e o que foi dito em qualquer conversa continuam 100% privados em qualquer um dos dois casos. Você pode sair da organização quando quiser, sem perder nada do seu {BRAND.name}.
+              Quem são os seus contatos pessoais e o que foi dito em qualquer conversa continuam 100% privados, e a parte das interações que gerou valor aparece só somada para a equipe toda. Você pode sair da organização quando quiser, sem perder nada do seu {BRAND.name}.
             </p>
             <div style={{ display: "flex", gap: 10 }}>
               <Btn small onClick={() => respondOrgInvite(true)} disabled={orgConsentBusy}>Aceitar</Btn>
@@ -5906,7 +5943,7 @@ ${MENTORIA_LINK || true ? `
         {view === "teia" && renderTeia()}
         {view === "plano" && renderPlan()}
         {view === "ia" && <AbaIA key={`ia-${user?.id}`} userId={user?.id} contacts={cts} interactions={its} assessment={assessment} profile={profile} pf={pf} isPro={isPro} openAccessKey={openAccessKey} initialSection={dannaIaSection} />}
-        {view === "empresa" && profile?.organization_id && profile?.org_role === "admin" && renderEmpresa()}
+        {view === "empresa" && canViewOrg && renderEmpresa()}
         {view === "report" && renderReport()}
         {view === "mentor" && admin && renderMentor()}
         {view === "export" && admin && renderExport()}
@@ -6157,6 +6194,14 @@ ${MENTORIA_LINK || true ? `
         <Inp label="O que aconteceu? *" value={inf.desc} onChange={v => setInf({ ...inf, desc: v })} placeholder="Descreva a interação..." textarea />
         <div style={{ marginBottom: 16 }}><label style={{ fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 500, color: C.txM, display: "block", marginBottom: 6 }}>Sentimento</label><div style={{ display: "flex", gap: 8 }}>{SENTS.map(s => <button key={s.value} onClick={() => setInf({ ...inf, sentiment: s.value })} style={{ flex: 1, background: inf.sentiment === s.value ? `${s.color}14` : C.sf, border: `1px solid ${inf.sentiment === s.value ? `${s.color}40` : C.brd}`, borderRadius: 6, padding: "10px 0", cursor: "pointer", textAlign: "center", fontFamily: "'DM Sans'", fontSize: 12, color: inf.sentiment === s.value ? s.color : C.txL }}>{s.icon} {s.label}</button>)}</div></div>
         <div style={{ marginBottom: 16 }}><button onClick={() => setInf({ ...inf, valueGen: !inf.valueGen })} style={{ display: "flex", alignItems: "center", gap: 10, background: inf.valueGen ? C.grnD : C.sf, border: `1px solid ${inf.valueGen ? `${C.grn}40` : C.brd}`, borderRadius: 8, padding: "12px 14px", cursor: "pointer", width: "100%" }}><span style={{ fontSize: 16 }}>{inf.valueGen ? "💎" : "○"}</span><span style={{ fontFamily: "'DM Sans'", fontSize: 13, color: inf.valueGen ? C.grn : C.txM }}>Gerei valor nesta interação</span></button></div>
+        {cts.find(c => c.id === intCid)?.org_account_id && (
+          <div style={{ marginBottom: 16 }}>
+            <button onClick={() => setInf({ ...inf, shareTeam: !inf.shareTeam })} style={{ display: "flex", alignItems: "center", gap: 10, background: inf.shareTeam ? C.gD : C.sf, border: `1px solid ${inf.shareTeam ? C.gL : C.brd}`, borderRadius: 8, padding: "12px 14px", cursor: "pointer", width: "100%", textAlign: "left" }}>
+              <span style={{ fontSize: 16 }}>{inf.shareTeam ? "🏢" : "○"}</span>
+              <span style={{ fontFamily: "'DM Sans'", fontSize: 13, color: inf.shareTeam ? C.gold : C.txM }}>Compartilhar o texto com a equipe <span style={{ color: C.txL, fontSize: 11 }}>(conta da empresa; sem marcar, a empresa vê só a data e o tipo)</span></span>
+            </button>
+          </div>
+        )}
         <Inp label="Tags (vírgula)" value={inf.tags} onChange={v => setInf({ ...inf, tags: v })} placeholder="café, projeto, follow-up..." />
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 8 }}><Btn variant="ghost" small onClick={() => setModal(null)}>Cancelar</Btn><Btn variant="success" small onClick={addI} disabled={!inf.desc.trim() || savingInteraction}>{savingInteraction ? "Registrando..." : "Registrar"}</Btn></div>
       </Modal>}
