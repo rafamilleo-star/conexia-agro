@@ -9,6 +9,8 @@ import FinancialViabilityPanel from './components/FinancialViabilityPanel';
 import EmpresaEquipePanel from './components/empresa/EmpresaEquipePanel';
 import PlataformaEmpresasPanel from './components/empresa/PlataformaEmpresasPanel';
 import EquipeVer from './components/empresa/EquipeVer';
+import PessoaDetalhe from './components/empresa/PessoaDetalhe';
+import MinhaEmpresaVe, { ITENS_VISIVEIS as ORG_ITENS_VISIVEIS } from './components/empresa/MinhaEmpresaVe';
 import ConexiaLabHome from './components/ConexiaLabHome';
 import ConexiaCircleNetwork from "./components/ConexiaCircleNetwork";
 import ContactCircleField from "./components/ContactCircleField";
@@ -461,7 +463,9 @@ function TeamTrendChart({ data, width = 640, height = 170 }) {
 // mesmo valor em respond_to_org_invite) faz quem já aceitou ver o aviso novo
 // e aceitar de novo antes de qualquer dado continuar aparecendo pro admin.
 // 4: o aviso passa a citar o gestor a quem a pessoa responde (fase 1a).
-const ORG_CONSENT_VERSION = 4;
+// 5: cita também o plano de 4 semanas, as contas da empresa e o registro
+//    de quem abriu a página da pessoa (fase 1c).
+const ORG_CONSENT_VERSION = 5;
 // Nome do arquétipo (como vem de profiles.profile_name) → chave em PROFILES.
 const PROFILE_KEY_BY_NAME = Object.fromEntries(Object.entries(PROFILES).map(([k, v]) => [v.name, k]));
 const TEAM_STATE_RADIUS = { evoluindo: 100, estavel: 60, perdendo_intensidade: 30 };
@@ -3170,6 +3174,8 @@ function CRM({ profile, assessment, onReset, user, onProfileUpdate }) {
   const [orgDeclineAlerts, setOrgDeclineAlerts] = useState(null);
   const [orgValueRate, setOrgValueRate] = useState(null);
   const [orgActivity, setOrgActivity] = useState(null);
+  const [orgPersonId, setOrgPersonId] = useState(null);
+  const [showOrgVisibility, setShowOrgVisibility] = useState(false);
   const [orgInfo, setOrgInfo] = useState(null);
   const [orgCodeBusy, setOrgCodeBusy] = useState(false);
   const [orgCodeCopied, setOrgCodeCopied] = useState(false);
@@ -4132,8 +4138,10 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
             declineAlerts={orgDeclineAlerts}
             profileKeyByName={PROFILE_KEY_BY_NAME}
             renderRadar={(obs) => <TeamDimensionRadar observation={obs} />}
+            onOpenPerson={(m) => setOrgPersonId(m.member_id)}
           />
         )}
+        {orgPersonId && <PessoaDetalhe memberId={orgPersonId} onClose={() => setOrgPersonId(null)} />}
       </div>
     );
   };
@@ -4421,7 +4429,7 @@ if (target === 'metrics' && isMetricsAdmin) { setView('metrics'); return; }
             fica visível ao admin da organização. */}
         {profile?.organization_id && (profile?.org_role === "membro" || profile?.org_role === "gestor") && (
           <div style={{ background: C.w06, border: `1px solid ${C.brd}`, borderRadius: 10, padding: "10px 14px", marginBottom: 14, fontFamily: "'DM Sans'", fontSize: 11, color: C.txM }}>
-            O admin da sua organização e o gestor a quem você responde veem seu primeiro nome, seu arquétipo, o estado semanal de cada dimensão (ex.: "Presença: Evoluindo") e quantos contatos e interações você registra. Quem são seus contatos e o que foi dito em qualquer conversa continuam privados.
+            O admin da sua organização e o gestor a quem você responde veem o andamento do seu método: arquétipo, estado semanal de cada dimensão, plano de 4 semanas e quantos contatos e interações você registra. Quem são seus contatos pessoais e o que foi dito em qualquer conversa continuam privados. A lista completa está em Perfil, em "O que minha empresa vê".
           </div>
         )}
 
@@ -5678,9 +5686,13 @@ ${MENTORIA_LINK || true ? `
         <div style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 14, padding: 20, marginTop: 16 }}>
           <div style={{ fontFamily: "'DM Sans'", fontSize: 11, fontWeight: 600, color: C.txL, textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 8 }}>Organização</div>
           <div style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, marginBottom: 14, lineHeight: 1.55 }}>
-            O admin da sua organização e o gestor a quem você responde (e quem estiver acima dele) veem seu primeiro nome, seu arquétipo, o estado semanal de cada dimensão, há quantas semanas há leitura, se você concluiu o cadastro e quantos contatos e interações você registra (incluindo quantos contatos estão há 60 dias ou mais sem interação). Quem são seus contatos e o que foi dito em qualquer conversa continuam privados. Você pode sair a qualquer momento, sem perder seus dados.
+            O admin da sua organização e o gestor a quem você responde (e quem estiver acima dele) veem o andamento do seu método, nunca os seus contatos pessoais nem o que foi dito nas conversas. Você pode sair a qualquer momento, sem perder seus dados.
           </div>
-          <Btn variant="ghost" small onClick={leaveOrganization} disabled={orgConsentBusy}>Sair da organização</Btn>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <Btn variant="secondary" small onClick={() => setShowOrgVisibility((v) => !v)}>{showOrgVisibility ? "Fechar" : "O que minha empresa vê"}</Btn>
+            <Btn variant="ghost" small onClick={leaveOrganization} disabled={orgConsentBusy}>Sair da organização</Btn>
+          </div>
+          {showOrgVisibility && <MinhaEmpresaVe />}
         </div>
       )}
       {!profile?.organization_id && (
@@ -5773,13 +5785,19 @@ ${MENTORIA_LINK || true ? `
           (get_org_team_overview exige org_consent_status='accepted'). */}
       {profile?.organization_id && profile?.org_role !== "admin" && (profile?.org_consent_status === "pending" || (profile?.org_consent_status === "accepted" && (profile?.org_consent_version ?? 0) < ORG_CONSENT_VERSION)) && (
         <div style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,.75)", backdropFilter: "blur(6px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-          <div style={{ background: C.card, border: `1px solid ${C.brdH}`, borderRadius: 16, width: "100%", maxWidth: 440, padding: 28 }}>
+          <div style={{ background: C.card, border: `1px solid ${C.brdH}`, borderRadius: 16, width: "100%", maxWidth: 480, maxHeight: "90vh", overflowY: "auto", padding: 28 }}>
             <h3 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 22, fontWeight: 700, color: C.txt, margin: "0 0 14px" }}>{profile?.org_consent_status === "accepted" ? "O aviso da sua organização foi atualizado" : "Sua organização convidou você"}</h3>
             <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, lineHeight: 1.6, margin: "0 0 10px" }}>
-              Se você aceitar, o admin da sua organização e, se houver, o gestor a quem você responde (e quem estiver acima dele) passam a ver: seu <strong>primeiro nome</strong> e seu <strong>arquétipo</strong>; o <strong>estado semanal</strong> de cada dimensão (ex.: "Presença: Evoluindo") e há quantas semanas há leitura; se você concluiu o cadastro; e a <strong>quantidade</strong> de contatos e interações que você registra, incluindo quantos contatos estão há 60 dias ou mais sem interação. A parte das interações que gerou valor aparece só somada para a equipe toda, nunca por pessoa.
+              Se você aceitar, o admin da sua organização e, se houver, o gestor a quem você responde (e quem estiver acima dele) passam a ver:
+            </p>
+            <ul style={{ fontFamily: "'DM Sans'", fontSize: 12.5, color: C.txM, lineHeight: 1.55, margin: "0 0 10px", paddingLeft: 18 }}>
+              {ORG_ITENS_VISIVEIS.map((t) => <li key={t}>{t}</li>)}
+            </ul>
+            <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, lineHeight: 1.6, margin: "0 0 10px" }}>
+              Cada vez que alguém abre a sua página, isso fica registrado, e você vê o histórico em Perfil, no quadro da organização.
             </p>
             <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, lineHeight: 1.6, margin: "0 0 20px" }}>
-              A identidade dos seus contatos e o que foi dito em qualquer conversa continuam 100% privados em qualquer um dos dois casos. Você pode sair da organização quando quiser, sem perder nada do seu {BRAND.name}.
+              Quem são os seus contatos pessoais e o que foi dito em qualquer conversa continuam 100% privados, e a parte das interações que gerou valor aparece só somada para a equipe toda. Você pode sair da organização quando quiser, sem perder nada do seu {BRAND.name}.
             </p>
             <div style={{ display: "flex", gap: 10 }}>
               <Btn small onClick={() => respondOrgInvite(true)} disabled={orgConsentBusy}>Aceitar</Btn>
