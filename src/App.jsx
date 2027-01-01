@@ -3722,7 +3722,7 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
       // Nome, código e análise de IA da empresa toda: só o admin.
       isOrgAdmin ? supabase.from("organizations").select("name,invite_code").eq("id", profile.organization_id).maybeSingle() : Promise.resolve({ data: null }),
       supabase.rpc("get_org_team_trend", { p_organization_id: profile.organization_id, p_weeks: 8 }),
-      isOrgAdmin ? supabase.from("org_ai_insights").select("insight_text,generated_at,week").eq("organization_id", profile.organization_id).order("week", { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null }),
+      isOrgAdmin ? supabase.from("org_ai_insights").select("insight_text,generated_at,week").eq("organization_id", profile.organization_id).order("generated_at", { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null }),
       supabase.rpc("get_org_decline_alerts", { p_organization_id: profile.organization_id }),
       // Taxa de valor gerado só no agregado da equipe (piso de 3 pessoas no
       // banco). Se a função ainda não existir no banco, o card some.
@@ -5687,7 +5687,7 @@ ${MENTORIA_LINK || true ? `
                   </div>
                   {recentIts.map((it, i) => {
                     const contact = cts.find(c => c.id === it.contactId);
-                    const typeLabel = { ligacao: 'Ligança', mensagem: 'Mensagem', reuniao: 'Reunião', email: 'E-mail', outro: 'Outro' }[it.type] || it.type;
+                    const typeLabel = { ligacao: 'Ligação', mensagem: 'Mensagem', reuniao: 'Reunião', email: 'E-mail', outro: 'Outro' }[it.type] || it.type;
                     const sentColor = it.sentiment === 'positivo' ? C.grn : it.sentiment === 'negativo' ? C.cor : C.txL;
                     const sentIcon = it.sentiment === 'positivo' ? '↑' : it.sentiment === 'negativo' ? '↓' : '→';
                     const daysAgo = Math.floor((Date.now() - new Date(it.createdAt).getTime()) / 86400000);

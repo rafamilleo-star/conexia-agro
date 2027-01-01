@@ -119,13 +119,14 @@ export default async function handler(req, res) {
         const idsList = memberIds.join(',');
 
         const [insights, contacts, interactions] = await Promise.all([
-          sb(`plan_insights?user_id=in.(${idsList})&insight_type=eq.dimension_observation&select=user_id,week,description&order=week.desc`),
+          sb(`plan_insights?user_id=in.(${idsList})&insight_type=eq.dimension_observation&select=user_id,week,description&order=created_at.desc`),
           sb(`contacts?user_id=in.(${idsList})&select=user_id,last_interaction_at,last_interaction`),
           sb(`interactions?user_id=in.(${idsList})&select=user_id,created_at,value_generated`),
         ]);
 
         // Última observação por usuário (a primeira ocorrência já é a mais
-        // recente, por causa do order=week.desc acima).
+        // recente, por causa do order=created_at.desc acima; o número da semana
+        // volta a 1 na virada do ano, a data não).
         const latestByUser = {};
         for (const row of insights || []) {
           if (!latestByUser[row.user_id]) latestByUser[row.user_id] = row;

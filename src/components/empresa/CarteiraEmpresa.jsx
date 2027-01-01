@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../utils/supabase';
 import { C } from '../../utils/theme';
 import { TIPOS_CONTA } from './ContaEmpresaContato';
+import { ITYPES } from '../../data/constants';
+
+const TIPO_INTERACAO = Object.fromEntries(ITYPES.map((t) => [t.value, t.label]));
 
 // "Entender" e "Agir" sobre a carteira da empresa, na aba Empresa. O admin
 // vê todas as contas; o gestor vê as da própria equipe, as dele e as sem
@@ -94,7 +97,7 @@ function LinhaConta({ conta, responsaveis, isAdmin, onChanged }) {
               <div style={{ display: 'grid', gap: 4 }}>
                 {interacoes.map((i, n) => (
                   <div key={n} style={{ fontFamily: font, fontSize: 12, color: C.txM, lineHeight: 1.5 }}>
-                    <strong style={{ color: C.txt }}>{fData(i.interaction_at)}</strong> · {i.interaction_type || 'interação'} · {i.author_name}
+                    <strong style={{ color: C.txt }}>{fData(i.interaction_at)}</strong> · {TIPO_INTERACAO[i.interaction_type] || i.interaction_type || 'interação'} · {i.author_name}
                     {i.shared_text ? <span style={{ color: C.txt }}> — {i.shared_text}</span> : null}
                   </div>
                 ))}
