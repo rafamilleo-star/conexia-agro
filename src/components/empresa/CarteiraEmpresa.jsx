@@ -4,6 +4,7 @@ import { C } from '../../utils/theme';
 import { TIPOS_CONTA } from './ContaEmpresaContato';
 import { ITYPES } from '../../data/constants';
 import { janelaDaConta } from '../../../shared/janelaCompra.js';
+import { hojeSP, passoVencido } from './prazos';
 
 const TIPO_INTERACAO = Object.fromEntries(ITYPES.map((t) => [t.value, t.label]));
 
@@ -25,10 +26,9 @@ const STATUS = {
 const TIPO_LABEL = Object.fromEntries(TIPOS_CONTA);
 const fData = (d) => (d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '');
 // Data de hoje em São Paulo (AAAA-MM-DD), para comparar com next_action_date.
-export const hojeSP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+export { hojeSP, passoVencido };
 // Uma data sem hora ('2027-01-06') vira meio-dia, para não voltar um dia no fuso.
 const fDia = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '');
-export const passoVencido = (conta) => Boolean(conta.next_action && conta.next_action_date && String(conta.next_action_date).slice(0, 10) < hojeSP());
 
 function Numero({ label, value, sub, accent }) {
   return (
