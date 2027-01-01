@@ -10,7 +10,7 @@ const font = "'DM Sans'";
 const ROLE = { admin: 'admin', gestor: 'gestor' };
 
 export const ITENS_VISIVEIS = [
-  'Seu primeiro nome e seu arquétipo.',
+  'Seu primeiro nome. O seu perfil relacional só aparece para quem vê os seus dados se você escolher compartilhar.',
   'O estado de cada dimensão por semana, nas últimas 8 semanas (por exemplo, "Presença: Evoluindo"), e há quantas semanas há leitura.',
   'Se você concluiu o cadastro.',
   'Em que semana do plano de 4 semanas você está e quantos passos concluiu.',
@@ -29,6 +29,53 @@ const quando = (iso) => {
     return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
   } catch { return ''; }
 };
+
+// A pessoa decide se o gestor e o admin veem o perfil relacional dela.
+// Começa desligado; set_my_org_profile_share grava a escolha.
+function CompartilharPerfil() {
+  const [ligado, setLigado] = useState(null);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
+
+  useEffect(() => {
+    let vivo = true;
+    supabase.auth.getUser().then(({ data }) => {
+      const id = data?.user?.id;
+      if (!id) return;
+      supabase.from('profiles').select('org_share_profile').eq('id', id).maybeSingle().then(({ data: p, error }) => {
+        if (!vivo) return;
+        if (error) { setErro('Não foi possível carregar a sua escolha agora.'); return; }
+        setLigado(Boolean(p?.org_share_profile));
+      });
+    });
+    return () => { vivo = false; };
+  }, []);
+
+  const trocar = async () => {
+    const novo = !ligado;
+    setSalvando(true);
+    setErro('');
+    const { error } = await supabase.rpc('set_my_org_profile_share', { p_share: novo });
+    setSalvando(false);
+    if (error) { setErro('Não foi possível salvar. Tente de novo.'); return; }
+    setLigado(novo);
+  };
+
+  if (ligado === null) return erro ? <div style={{ fontFamily: font, fontSize: 12, color: C.txM, marginTop: 8 }}>{erro}</div> : null;
+
+  return (
+    <div style={{ background: C.w06, border: `1px solid ${C.brd}`, borderRadius: 10, padding: '10px 12px', margin: '12px 0' }}>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontFamily: font, fontSize: 12, color: C.txt, lineHeight: 1.5, cursor: 'pointer' }}>
+        <input type="checkbox" checked={ligado} disabled={salvando} onChange={trocar} style={{ marginTop: 2 }} />
+        <span>
+          Compartilhar o meu perfil relacional com quem vê os meus dados na empresa.
+          <span style={{ display: 'block', color: C.txM }}>Ajuda o gestor a preparar a conversa de 1:1 com você. Você pode desligar quando quiser.</span>
+        </span>
+      </label>
+      {erro && <div style={{ fontFamily: font, fontSize: 12, color: C.cor, marginTop: 6 }}>{erro}</div>}
+    </div>
+  );
+}
 
 export default function MinhaEmpresaVe() {
   const [dado, setDado] = useState(null);
@@ -56,6 +103,7 @@ export default function MinhaEmpresaVe() {
       <ul style={{ margin: 0, paddingLeft: 18, fontFamily: font, fontSize: 12, color: C.txM, lineHeight: 1.6 }}>
         {ITENS_VISIVEIS.map((t) => <li key={t}>{t}</li>)}
       </ul>
+      <CompartilharPerfil />
       <div style={{ fontFamily: font, fontSize: 11, fontWeight: 600, color: C.txL, textTransform: 'uppercase', letterSpacing: '.06em', margin: '12px 0 6px' }}>O que nunca veem</div>
       <ul style={{ margin: 0, paddingLeft: 18, fontFamily: font, fontSize: 12, color: C.txM, lineHeight: 1.6 }}>
         {ITENS_PRIVADOS.map((t) => <li key={t}>{t}</li>)}

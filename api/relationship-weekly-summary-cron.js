@@ -187,7 +187,7 @@ async function fetchOrgMembersOverview(organizationId, managerId = null) {
 
   const ids = members.map((m) => m.id);
   const insights = await sb(
-    `plan_insights?user_id=in.(${ids.join(',')})&insight_type=eq.dimension_observation&select=user_id,week,description&order=week.desc,created_at.desc`
+    `plan_insights?user_id=in.(${ids.join(',')})&insight_type=eq.dimension_observation&select=user_id,week,description,created_at&order=created_at.desc`
   );
 
   const byUser = {};
@@ -196,12 +196,13 @@ async function fetchOrgMembersOverview(organizationId, managerId = null) {
     // order já vem desc por created_at — a primeira ocorrência de cada
     // semana é a mais recente, então ignora duplicatas da mesma semana.
     if (!byUser[row.user_id].some((r) => r.week === row.week)) {
-      byUser[row.user_id].push({ week: row.week, description: row.description });
+      byUser[row.user_id].push({ week: row.week, created_at: row.created_at, description: row.description });
     }
   }
 
   return members.map((m) => {
-    const rows = (byUser[m.id] || []).sort((a, b) => a.week - b.week);
+    // Ordena pela data da leitura: na virada do ano a semana volta a 1.
+    const rows = (byUser[m.id] || []).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
     const last6 = rows.slice(-6);
     const latest = rows[rows.length - 1];
     return {

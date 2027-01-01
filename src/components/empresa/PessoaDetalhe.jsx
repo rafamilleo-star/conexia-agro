@@ -47,9 +47,12 @@ export default function PessoaDetalhe({ memberId, onClose }) {
             <h3 style={{ fontFamily: "'Cormorant Garamond',serif", fontSize: 24, fontWeight: 700, color: C.txt, margin: 0 }}>{dado?.first_name || '…'}</h3>
             {dado && (
               <div style={{ fontFamily: font, fontSize: 12, color: C.txM, marginTop: 4 }}>
-                {dado.profile_name || 'Arquétipo pendente'}
-                {dado.org_role === 'gestor' ? ' · Gestor' : ''}
-                {dado.reports_to_name ? ` · responde a ${dado.reports_to_name}` : ''}
+                {[dado.org_role === 'gestor' ? 'Gestor' : null, dado.reports_to_name ? `responde a ${dado.reports_to_name}` : null].filter(Boolean).join(' · ')}
+                {/* O perfil relacional só chega aqui quando a própria pessoa
+                    escolheu compartilhar (profiles.org_share_profile). */}
+                {dado.profile_name && (
+                  <div style={{ marginTop: 4 }}>Perfil relacional, compartilhado por {dado.first_name || 'a pessoa'}: <strong style={{ color: C.txt }}>{dado.profile_name}</strong></div>
+                )}
               </div>
             )}
           </div>

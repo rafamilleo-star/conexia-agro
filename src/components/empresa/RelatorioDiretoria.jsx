@@ -12,9 +12,15 @@ const MES = (d) => new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateSt
 const pct = (a, b) => (b > 0 ? Math.round((100 * a) / b) : null);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+// Mês corrente no fuso de São Paulo (AAAA-MM), para marcar o mês ainda em
+// andamento e deixá-lo fora do "antes e depois".
+const MES_ATUAL = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
+
 function linhas(meses) {
+  const atual = MES_ATUAL();
   return meses.map((m) => ({
-    mes: MES(m.month),
+    mes: MES(m.month) + (String(m.month).slice(0, 7) === atual ? ' (em andamento)' : ''),
+    emAndamento: String(m.month).slice(0, 7) === atual,
     pessoas: m.people_in_org,
     ativas: m.people_active,
     ritmo: pct(m.people_active, m.people_in_org),
@@ -27,10 +33,18 @@ function linhas(meses) {
 
 const fmt = (v, sufixo = '') => (v === null || v === undefined ? '—' : `${v}${sufixo}`);
 
+// Compara o primeiro mês com o último mês fechado: o mês em andamento
+// começa zerado e faria a equipe parecer parada no dia 1º.
+function ultimoFechado(l) {
+  const fechados = l.filter((x) => !x.emAndamento);
+  return fechados.length ? fechados[fechados.length - 1] : l[l.length - 1];
+}
+
 function comparacao(l) {
   if (l.length < 2) return [];
   const a = l[0];
-  const b = l[l.length - 1];
+  const b = ultimoFechado(l);
+  if (a === b) return [];
   return [
     ['Pessoas com registro no mês', fmt(a.ativas), fmt(b.ativas)],
     ['Ritmo da equipe', fmt(a.ritmo, '%'), fmt(b.ritmo, '%')],
@@ -60,7 +74,7 @@ export default function RelatorioDiretoria({ organizationId, organizationName, o
     const w = window.open('', '_blank');
     if (!w) return;
     const tabela = `<table><thead><tr><th>Mês</th><th>Pessoas</th><th>Com registro</th><th>Ritmo</th><th>Interações</th><th>Contas</th><th>Cobertura</th><th>Evoluindo</th></tr></thead><tbody>${l.map((x) => `<tr><td>${esc(x.mes)}</td><td>${fmt(x.pessoas)}</td><td>${fmt(x.ativas)}</td><td>${fmt(x.ritmo, '%')}</td><td>${fmt(x.interacoes)}</td><td>${fmt(x.contas)}</td><td>${fmt(x.cobertura, '%')}</td><td>${fmt(x.evoluindo, '%')}</td></tr>`).join('')}</tbody></table>`;
-    const compHtml = comp.length ? `<h2>Antes e depois</h2><table><thead><tr><th></th><th>${esc(l[0].mes)}</th><th>${esc(l[l.length - 1].mes)}</th></tr></thead><tbody>${comp.map((c) => `<tr><td>${esc(c[0])}</td><td>${esc(c[1])}</td><td>${esc(c[2])}</td></tr>`).join('')}</tbody></table>` : '';
+    const compHtml = comp.length ? `<h2>Antes e depois</h2><table><thead><tr><th></th><th>${esc(l[0].mes)}</th><th>${esc(ultimoFechado(l).mes)}</th></tr></thead><tbody>${comp.map((c) => `<tr><td>${esc(c[0])}</td><td>${esc(c[1])}</td><td>${esc(c[2])}</td></tr>`).join('')}</tbody></table>` : '';
     w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório CONÉXIA · ${esc(organizationName || '')}</title><style>body{font-family:Arial,sans-serif;color:#222;margin:32px}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px}p{font-size:12px;color:#555}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #ccc;padding:6px 8px;text-align:left}th{background:#f3efe4}</style></head><body><h1>Relatório da equipe · ${esc(organizationName || 'Empresa')}</h1><p>Gerado em ${esc(hoje)} pela CONÉXIA. Números somados da equipe toda; nenhum dado individual.</p>${compHtml}<h2>Mês a mês</h2>${tabela}<p>Ritmo: pessoas com ao menos uma interação no mês sobre as pessoas na empresa. Cobertura: contas da empresa com interação no mês sobre o total de contas. Evoluindo: parte das leituras semanais das 6 dimensões em "evoluindo", calculada só com 3 pessoas ou mais.</p></body></html>`);
     w.document.close();
     w.focus();
@@ -88,7 +102,7 @@ export default function RelatorioDiretoria({ organizationId, organizationName, o
                     <tr>
                       <th style={{ textAlign: 'left', padding: 6, color: C.txL }}>Antes e depois</th>
                       <th style={{ textAlign: 'left', padding: 6, color: C.txL }}>{l[0].mes}</th>
-                      <th style={{ textAlign: 'left', padding: 6, color: C.txL }}>{l[l.length - 1].mes}</th>
+                      <th style={{ textAlign: 'left', padding: 6, color: C.txL }}>{ultimoFechado(l).mes}</th>
                     </tr>
                   </thead>
                   <tbody>
