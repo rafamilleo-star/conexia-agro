@@ -3,6 +3,7 @@ import { supabase } from '../../utils/supabase';
 import { C } from '../../utils/theme';
 import { TIPOS_CONTA } from './ContaEmpresaContato';
 import { ITYPES } from '../../data/constants';
+import { janelaDaConta } from '../../../shared/janelaCompra.js';
 
 const TIPO_INTERACAO = Object.fromEntries(ITYPES.map((t) => [t.value, t.label]));
 
@@ -23,6 +24,11 @@ const STATUS = {
 };
 const TIPO_LABEL = Object.fromEntries(TIPOS_CONTA);
 const fData = (d) => (d ? new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '');
+// Data de hoje em São Paulo (AAAA-MM-DD), para comparar com next_action_date.
+export const hojeSP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+// Uma data sem hora ('2027-01-06') vira meio-dia, para não voltar um dia no fuso.
+const fDia = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('pt-BR') : '');
+export const passoVencido = (conta) => Boolean(conta.next_action && conta.next_action_date && String(conta.next_action_date).slice(0, 10) < hojeSP());
 
 function Numero({ label, value, sub, accent }) {
   return (
@@ -41,6 +47,8 @@ function LinhaConta({ conta, responsaveis, isAdmin, onChanged }) {
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const st = STATUS[conta.status] || STATUS.esfriando;
+  const janela = janelaDaConta(conta.main_culture);
+  const vencido = passoVencido(conta);
 
   const abrir = async () => {
     const novo = !aberto;
@@ -79,13 +87,21 @@ function LinhaConta({ conta, responsaveis, isAdmin, onChanged }) {
         </div>
         <button onClick={abrir} style={{ background: 'none', border: 'none', fontFamily: font, fontSize: 12, color: C.gold, cursor: 'pointer' }}>{aberto ? 'Fechar' : 'Abrir'}</button>
       </div>
+      {janela && (
+        <div style={{ fontFamily: font, fontSize: 11, color: conta.status !== 'em_dia' ? C.cor : C.txL, marginTop: 6 }}>
+          {janela.agora ? 'Janela de compra aberta' : 'Janela de compra abre no próximo mês'}: {janela.rotulo}
+        </div>
+      )}
+      {vencido && (
+        <div style={{ fontFamily: font, fontSize: 11, color: C.cor, marginTop: 6 }}>Próximo passo vencido em {fDia(conta.next_action_date)}: {conta.next_action}</div>
+      )}
       {conta.attention_note && !aberto && (
         <div style={{ fontFamily: font, fontSize: 11, color: C.amb, marginTop: 6 }}>Atenção pedida: {conta.attention_note}</div>
       )}
       {aberto && (
         <div style={{ marginTop: 12, borderTop: `1px solid ${C.brd}`, paddingTop: 12, display: 'grid', gap: 12 }}>
           {conta.next_action && (
-            <div style={{ fontFamily: font, fontSize: 12, color: C.txt }}>Próxima ação: {conta.next_action}{conta.next_action_date ? ` (${fData(conta.next_action_date)})` : ''}</div>
+            <div style={{ fontFamily: font, fontSize: 12, color: C.txt }}>Próxima ação: {conta.next_action}{conta.next_action_date ? ` (${fDia(conta.next_action_date)})` : ''}</div>
           )}
           <div>
             <div style={{ ...titulo, marginBottom: 6 }}>Interações</div>
@@ -137,7 +153,7 @@ function LinhaConta({ conta, responsaveis, isAdmin, onChanged }) {
   );
 }
 
-export default function CarteiraEmpresa({ organizationId, isAdmin, people, me }) {
+export default function CarteiraEmpresa({ organizationId, isAdmin, people, me, onContas }) {
   const [contas, setContas] = useState(null);
   const [erro, setErro] = useState('');
   const [filtro, setFiltro] = useState({ status: '', cultura: '', uf: '', dono: '' });
@@ -148,7 +164,8 @@ export default function CarteiraEmpresa({ organizationId, isAdmin, people, me })
     if (error) { setErro('Não foi possível carregar a carteira.'); return; }
     setErro('');
     setContas(data || []);
-  }, [organizationId]);
+    onContas?.(data || []);
+  }, [organizationId, onContas]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
@@ -167,8 +184,10 @@ export default function CarteiraEmpresa({ organizationId, isAdmin, people, me })
     && (!filtro.uf || c.state_code === filtro.uf)
     && (!filtro.dono || c.owner_id === filtro.dono)
   ).sort((a, b) => {
+    // Dentro de cada situação, quem está na janela de compra vem antes.
     const peso = { esfriando: 0, atencao: 1, em_dia: 2 };
-    return (a.owner_id ? 1 : 0) - (b.owner_id ? 1 : 0) || (peso[a.status] ?? 3) - (peso[b.status] ?? 3) || a.name.localeCompare(b.name, 'pt-BR');
+    const naJanela = (c) => (janelaDaConta(c.main_culture) ? 0 : 1);
+    return (a.owner_id ? 1 : 0) - (b.owner_id ? 1 : 0) || (peso[a.status] ?? 3) - (peso[b.status] ?? 3) || naJanela(a) - naJanela(b) || a.name.localeCompare(b.name, 'pt-BR');
   }), [contas, filtro]);
 
   const criar = async () => {
@@ -189,8 +208,6 @@ export default function CarteiraEmpresa({ organizationId, isAdmin, people, me })
   if (!contas) return erro ? <div style={{ ...card, fontFamily: font, fontSize: 13, color: C.txM }}>{erro}</div> : null;
 
   const total = contas.length;
-  const cobertas = contas.filter((c) => c.status === 'em_dia').length;
-  const esfriando = contas.filter((c) => c.status === 'esfriando').length;
   const semDono = contas.filter((c) => !c.owner_id).length;
 
   return (
@@ -209,8 +226,7 @@ export default function CarteiraEmpresa({ organizationId, isAdmin, people, me })
       ) : (
         <>
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 16 }}>
-            <Numero label="Cobertura (30 dias)" value={total ? `${Math.round((100 * cobertas) / total)}%` : '—'} sub={`${cobertas} de ${total} contas com interação`} accent={C.grn} />
-            <Numero label="Esfriando" value={esfriando} sub="60 dias ou mais sem interação" accent={esfriando ? C.cor : undefined} />
+            <Numero label="Contas" value={total} sub="na carteira da empresa" />
             <Numero label="Sem dono" value={semDono} sub="precisam de um responsável" accent={semDono ? C.amb : undefined} />
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>

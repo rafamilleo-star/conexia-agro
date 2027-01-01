@@ -12,6 +12,7 @@ import EquipeVer from './components/empresa/EquipeVer';
 import PessoaDetalhe from './components/empresa/PessoaDetalhe';
 import MinhaEmpresaVe, { ITENS_VISIVEIS as ORG_ITENS_VISIVEIS } from './components/empresa/MinhaEmpresaVe';
 import CarteiraEmpresa from './components/empresa/CarteiraEmpresa';
+import EstaSemana from './components/empresa/EstaSemana';
 import ContaEmpresaContato from './components/empresa/ContaEmpresaContato';
 import MinhasContasEmpresa from './components/empresa/MinhasContasEmpresa';
 import FocoSemana from './components/empresa/FocoSemana';
@@ -472,26 +473,6 @@ function TeamTrendChart({ data, width = 640, height = 170 }) {
 // 5: cita também o plano de 4 semanas, as contas da empresa e o registro
 //    de quem abriu a página da pessoa (fase 1c).
 const ORG_CONSENT_VERSION = 5;
-// Nome do arquétipo (como vem de profiles.profile_name) → chave em PROFILES.
-const PROFILE_KEY_BY_NAME = Object.fromEntries(Object.entries(PROFILES).map(([k, v]) => [v.name, k]));
-const TEAM_STATE_RADIUS = { evoluindo: 100, estavel: 60, perdendo_intensidade: 30 };
-const TEAM_STATE_COLOR = { evoluindo: C.grn, estavel: C.amb, perdendo_intensidade: C.cor, sem_dados: C.txL };
-function TeamDimensionRadar({ observation, size = 128 }) {
-  const cx = size / 2, cy = size / 2, r = size / 2 - 22;
-  const pt = (i, v) => { const a = -Math.PI / 2 + (2 * Math.PI / 6) * i; const d = r * (v / 100); return [cx + d * Math.cos(a), cy + d * Math.sin(a)]; };
-  const states = DIMS.map(d => observation?.[d.key]?.state);
-  const vals = states.map(s => TEAM_STATE_RADIUS[s] ?? 6);
-  const poly = vals.map((v, i) => pt(i, v).join(",")).join(" ");
-  return (
-    <svg viewBox={`0 0 ${size} ${size}`} style={{ width: "100%", maxWidth: size, flexShrink: 0 }}>
-      {[33, 66, 100].map(v => <polygon key={v} points={Array.from({ length: 6 }, (_, i) => pt(i, v).join(",")).join(" ")} fill="none" stroke={C.brd} strokeWidth={0.5} opacity={0.5} />)}
-      {vals.map((_, i) => { const [x, y] = pt(i, 100); return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke={C.brd} strokeWidth={0.5} opacity={0.3} />; })}
-      <polygon points={poly} fill={`${C.gold}12`} stroke={C.gold} strokeWidth={1.5} />
-      {vals.map((v, i) => <circle key={i} cx={pt(i, v)[0]} cy={pt(i, v)[1]} r={3.5} fill={TEAM_STATE_COLOR[states[i]] || C.txL} stroke={C.bg} strokeWidth={1.5} />)}
-      {DIMS.map((d, i) => { const [x, y] = pt(i, 118); return <text key={`l${i}`} x={x} y={y} textAnchor="middle" dominantBaseline="middle" fill={C.txL} fontSize={8} fontWeight={600} fontFamily="'DM Sans'">{d.short}</text>; })}
-    </svg>
-  );
-}
 
 
 /* ═══ WELCOME ═════════════════════════════════════════════ */
@@ -3180,6 +3161,7 @@ function CRM({ profile, assessment, onReset, user, onProfileUpdate }) {
   const [orgDeclineAlerts, setOrgDeclineAlerts] = useState(null);
   const [orgValueRate, setOrgValueRate] = useState(null);
   const [orgActivity, setOrgActivity] = useState(null);
+  const [orgContas, setOrgContas] = useState(null);
   const [orgPersonId, setOrgPersonId] = useState(null);
   const [showOrgVisibility, setShowOrgVisibility] = useState(false);
   const [showOrgReport, setShowOrgReport] = useState(false);
@@ -4004,7 +3986,9 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
   );
 
 
-  // Visão Empresa. Só categórico, só arquétipo.
+  // Visão Empresa. Abre pelo negócio (Esta semana, carteira, equipe) e deixa
+  // o comportamento por dimensão no fim, como explicação. O perfil relacional
+  // só aparece quando a pessoa escolheu compartilhar.
   // Nunca lista contatos, interações ou conteúdo de mensagens de ninguém.
   const renderEmpresa = () => {
     return (
@@ -4032,7 +4016,7 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         )}
         <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: C.txM, margin: "0 0 20px", maxWidth: 560 }}>
           {isOrgGestor && "Aqui aparecem só as pessoas que respondem a você, direta ou indiretamente, e que já aceitaram o aviso atualizado da empresa. "}
-          Estado comportamental semanal e volume de atividade da sua equipe — categórico e quantitativo, nunca identidade ou conteúdo. Quem são os contatos de cada pessoa e o que foi dito em qualquer conversa nunca aparecem aqui.
+          Primeiro o que pede ação nesta semana e a carteira da empresa; depois cada pessoa; no fim, o comportamento semanal que explica os números. Quem são os contatos de cada pessoa e o que foi dito em qualquer conversa nunca aparecem aqui.
         </p>
 
 
@@ -4062,7 +4046,6 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         {isOrgAdmin && (
           <EmpresaEquipePanel organizationId={profile.organization_id} onChanged={() => setOrgOverview(null)} />
         )}
-        <FocoSemana organizationId={profile.organization_id} />
 
 
         {orgOverviewLoading && (
@@ -4084,6 +4067,43 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         )}
 
 
+        {!orgOverviewLoading && !orgOverviewError && orgOverview && (
+          <EstaSemana
+            contas={orgContas}
+            members={orgOverview}
+            activity={orgActivity}
+            onOpenPerson={(m) => setOrgPersonId(m.member_id)}
+          />
+        )}
+
+        {!orgOverviewLoading && !orgOverviewError && orgOverview && (
+          <CarteiraEmpresa
+            organizationId={profile.organization_id}
+            isAdmin={isOrgAdmin}
+            people={orgOverview}
+            me={{ id: user?.id, name: profile?.first_name }}
+            onContas={setOrgContas}
+          />
+        )}
+
+
+        {!orgOverviewLoading && !orgOverviewError && orgOverview && orgOverview.length > 0 && (
+          <EquipeVer
+            members={orgOverview}
+            activity={orgActivity}
+            declineAlerts={orgDeclineAlerts}
+            contas={orgContas}
+            onOpenPerson={(m) => setOrgPersonId(m.member_id)}
+          />
+        )}
+
+        <FocoSemana organizationId={profile.organization_id} />
+
+        {!orgOverviewLoading && !orgOverviewError && orgOverview && orgOverview.length > 0 && (
+          <div style={{ fontFamily: "'DM Sans'", fontSize: 11, fontWeight: 600, color: C.txL, textTransform: "uppercase", letterSpacing: ".06em", margin: "8px 0 10px" }}>
+            Comportamento da equipe · o porquê por trás dos números acima
+          </div>
+        )}
         {!orgOverviewLoading && !orgOverviewError && orgTeamStats && (
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
             {renderTeamStatCard(
@@ -4103,9 +4123,9 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         )}
         {!orgOverviewLoading && !orgOverviewError && orgActivityStats && (
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 20 }}>
-            {renderTeamStatCard("Carteira total da equipe", orgActivityStats.totalContacts, "contatos cadastrados")}
+            {renderTeamStatCard("Rede da equipe", orgActivityStats.totalContacts, "contatos cadastrados, pessoais e da empresa")}
             {renderTeamStatCard("Interações (30 dias)", orgActivityStats.totalLast30d, `${orgActivityStats.totalInteractions} no histórico total`)}
-            {renderTeamStatCard("Contas esfriando", orgActivityStats.totalCooling, "60+ dias sem interação", orgActivityStats.totalCooling > 0 ? C.cor : undefined)}
+            {renderTeamStatCard("Contatos esfriando", orgActivityStats.totalCooling, "60+ dias sem interação, rede toda", orgActivityStats.totalCooling > 0 ? C.cor : undefined)}
             {orgValueRate && renderTeamStatCard("Valor gerado pela equipe", `${orgValueRate.value_rate}%`, "das interações da equipe, sem divisão por pessoa")}
           </div>
         )}
@@ -4141,39 +4161,8 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         )}
 
 
-        {!orgOverviewLoading && !orgOverviewError && orgOverview && orgOverview.length > 0 && (
-          <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 16, flexWrap: "wrap" }}>
-            <span style={{ fontFamily: "'DM Sans'", fontSize: 10, color: C.txL, textTransform: "uppercase", letterSpacing: ".05em" }}>Legenda</span>
-            {[["evoluindo", "Evoluindo"], ["estavel", "Estável"], ["perdendo_intensidade", "Perdendo intensidade"], ["sem_dados", "Sem dados suficientes"]].map(([k, label]) => (
-              <span key={k} style={{ display: "flex", alignItems: "center", gap: 5, fontFamily: "'DM Sans'", fontSize: 11, color: C.txM }}>
-                <span style={{ width: 8, height: 8, borderRadius: "50%", background: TEAM_STATE_COLOR[k] || C.txL, display: "inline-block" }} />
-                {label}
-              </span>
-            ))}
-          </div>
-        )}
 
 
-        {!orgOverviewLoading && !orgOverviewError && orgOverview && (
-          <CarteiraEmpresa
-            organizationId={profile.organization_id}
-            isAdmin={isOrgAdmin}
-            people={orgOverview}
-            me={{ id: user?.id, name: profile?.first_name }}
-          />
-        )}
-
-
-        {!orgOverviewLoading && !orgOverviewError && orgOverview && orgOverview.length > 0 && (
-          <EquipeVer
-            members={orgOverview}
-            activity={orgActivity}
-            declineAlerts={orgDeclineAlerts}
-            profileKeyByName={PROFILE_KEY_BY_NAME}
-            renderRadar={(obs) => <TeamDimensionRadar observation={obs} />}
-            onOpenPerson={(m) => setOrgPersonId(m.member_id)}
-          />
-        )}
         {orgPersonId && <PessoaDetalhe memberId={orgPersonId} onClose={() => setOrgPersonId(null)} />}
       </div>
     );
@@ -4465,7 +4454,7 @@ if (target === 'empresa' && canViewOrg) { setView('empresa'); return; }
             fica visível ao admin da organização. */}
         {profile?.organization_id && (profile?.org_role === "membro" || profile?.org_role === "gestor") && (
           <div style={{ background: C.w06, border: `1px solid ${C.brd}`, borderRadius: 10, padding: "10px 14px", marginBottom: 14, fontFamily: "'DM Sans'", fontSize: 11, color: C.txM }}>
-            O admin da sua organização e o gestor a quem você responde veem o andamento do seu método: arquétipo, estado semanal de cada dimensão, plano de 4 semanas e quantos contatos e interações você registra. Quem são seus contatos pessoais e o que foi dito em qualquer conversa continuam privados. A lista completa está em Perfil, em "O que minha empresa vê".
+            O admin da sua organização e o gestor a quem você responde veem o andamento do seu método: estado semanal de cada dimensão, plano de 4 semanas e quantos contatos e interações você registra. O seu perfil relacional só aparece para eles se você escolher compartilhar. Quem são seus contatos pessoais e o que foi dito em qualquer conversa continuam privados. A lista completa está em Perfil, em "O que minha empresa vê".
           </div>
         )}
         {profile?.organization_id && profile?.org_consent_status === "accepted" && profile?.org_role !== "admin" && (

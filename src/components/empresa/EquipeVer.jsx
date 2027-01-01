@@ -3,7 +3,6 @@ import { C } from '../../utils/theme';
 import {
   DIMENSION_LABELS,
   attentionScore,
-  computeArchetypeRiskFlags,
   computeSystemicDropPatterns,
   computeTeamAlerts,
   computeTeamStats,
@@ -58,7 +57,7 @@ function Chip({ ativo, onClick, children, tom }) {
   );
 }
 
-export default function EquipeVer({ members, activity, declineAlerts, profileKeyByName, renderRadar, onOpenPerson }) {
+export default function EquipeVer({ members, activity, declineAlerts, contas, onOpenPerson }) {
   const [filtro, setFiltro] = useState(null);
   const [ordem, setOrdem] = useState('atencao');
 
@@ -68,10 +67,20 @@ export default function EquipeVer({ members, activity, declineAlerts, profileKey
     return mapa;
   }, [activity]);
 
-  const comChave = useMemo(
-    () => (members || []).map((m) => ({ ...m, profile_key: profileKeyByName?.[m.profile_name] || null })),
-    [members, profileKeyByName]
-  );
+  const comChave = members || [];
+
+  // Cobertura da carteira da empresa por pessoa: contas dela com
+  // interação nos últimos 30 dias sobre as contas dela.
+  const cobertura = useMemo(() => {
+    const mapa = {};
+    (contas || []).forEach((c) => {
+      if (!c.owner_id) return;
+      const x = mapa[c.owner_id] || (mapa[c.owner_id] = { total: 0, emDia: 0 });
+      x.total += 1;
+      if (c.status === 'em_dia') x.emDia += 1;
+    });
+    return mapa;
+  }, [contas]);
 
   const alertas = useMemo(() => {
     const stats = computeTeamStats(comChave);
@@ -84,10 +93,6 @@ export default function EquipeVer({ members, activity, declineAlerts, profileKey
   }, [comChave, atividade, activity]);
 
   const padroes = useMemo(() => computeSystemicDropPatterns(comChave, 2), [comChave]);
-  const riscos = useMemo(
-    () => computeArchetypeRiskFlags(comChave).map((r) => ({ ...r, profileName: comChave.find((m) => m.member_id === r.memberId)?.profile_name })),
-    [comChave]
-  );
 
   const lista = useMemo(() => {
     const filtrados = comChave.filter((m) => passaFiltro(m, filtro, atividade));
@@ -129,18 +134,13 @@ export default function EquipeVer({ members, activity, declineAlerts, profileKey
         </div>
       )}
 
-      {(padroes.length > 0 || riscos.length > 0) && (
+      {padroes.length > 0 && (
         <div style={card}>
           <div style={titulo}>Padrões da equipe</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {padroes.map((p) => (
               <div key={p.dim} style={{ fontFamily: font, fontSize: 13, color: C.txt, lineHeight: 1.55 }}>
                 <strong>{DIMENSION_LABELS[p.dim]}</strong> perdeu intensidade para {plural(p.people.length, 'pessoa', 'pessoas')} ao mesmo tempo ({p.people.map((x) => x.firstName || '—').join(', ')}). Quando várias pessoas caem juntas na mesma dimensão, a causa costuma ser de fora, como a safra ou um evento do setor, e não o desempenho de cada uma.
-              </div>
-            ))}
-            {riscos.map((r) => (
-              <div key={`${r.memberId}-${r.dim}`} style={{ fontFamily: font, fontSize: 13, color: C.txt, lineHeight: 1.55 }}>
-                <strong>{r.firstName || '—'}</strong>: <strong>{DIMENSION_LABELS[r.dim]}</strong> está perdendo intensidade, e esse é o ponto de atenção típico de {r.profileName || 'um perfil como esse'}. Vale conversar antes que vire hábito.
               </div>
             ))}
           </div>
@@ -177,11 +177,14 @@ export default function EquipeVer({ members, activity, declineAlerts, profileKey
           const a = atividade[m.member_id];
           return (
             <div key={m.member_id} style={{ background: C.card, border: `1px solid ${C.brd}`, borderRadius: 12, padding: 18, display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
-              {m.onboarding_completed && m.dimension_observation && renderRadar?.(m.dimension_observation)}
               <div style={{ flex: 1, minWidth: 160 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 6 }}>
                   <div style={{ fontFamily: font, fontSize: 14, fontWeight: 700, color: C.txt }}>{m.first_name || '—'}</div>
-                  <div style={{ fontFamily: font, fontSize: 11, color: C.txL }}>{m.profile_name || 'Arquétipo pendente'}</div>
+                  {cobertura[m.member_id] && (
+                    <div style={{ fontFamily: font, fontSize: 12, color: cobertura[m.member_id].emDia < cobertura[m.member_id].total ? C.amb : C.grn }}>
+                      Carteira: {cobertura[m.member_id].emDia} de {cobertura[m.member_id].total} {cobertura[m.member_id].total === 1 ? 'conta' : 'contas'} com contato em 30 dias
+                    </div>
+                  )}
                 </div>
                 {!m.onboarding_completed ? (
                   <div style={{ fontFamily: font, fontSize: 12, color: C.txL }}>Onboarding não concluído</div>
