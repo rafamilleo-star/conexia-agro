@@ -127,7 +127,7 @@ begin
     from public.plan_insights pi
     join visible vi on vi.id = pi.user_id
     where pi.insight_type = 'dimension_observation'
-      and pi.created_at >= (select max(pi2.created_at) from public.plan_insights pi2 where pi2.insight_type = 'dimension_observation') - make_interval(days => 7 * p_weeks - 3)
+      and pi.created_at >= (select max(pi2.created_at) from public.plan_insights pi2 join visible v2 on v2.id = pi2.user_id where pi2.insight_type = 'dimension_observation') - make_interval(days => 7 * p_weeks - 3)
   ),
   expanded as (
     select mw.obs_week, mw.obs_monday, mw.user_id, (jsonb_each(mw.obs)).value->>'state' as state
