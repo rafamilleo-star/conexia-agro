@@ -12,7 +12,7 @@ import EquipeVer from './components/empresa/EquipeVer';
 import PessoaDetalhe from './components/empresa/PessoaDetalhe';
 import MinhaEmpresaVe, { ITENS_VISIVEIS as ORG_ITENS_VISIVEIS } from './components/empresa/MinhaEmpresaVe';
 import CarteiraEmpresa from './components/empresa/CarteiraEmpresa';
-import EstaSemana from './components/empresa/EstaSemana';
+import PainelGestor from './components/empresa/PainelGestor';
 import ContaEmpresaContato from './components/empresa/ContaEmpresaContato';
 import MinhasContasEmpresa from './components/empresa/MinhasContasEmpresa';
 import FocoSemana from './components/empresa/FocoSemana';
@@ -3161,6 +3161,7 @@ function CRM({ profile, assessment, onReset, user, onProfileUpdate }) {
   const [orgDeclineAlerts, setOrgDeclineAlerts] = useState(null);
   const [orgValueRate, setOrgValueRate] = useState(null);
   const [orgActivity, setOrgActivity] = useState(null);
+  const [orgSeries, setOrgSeries] = useState(null);
   const [orgContas, setOrgContas] = useState(null);
   const [orgPersonId, setOrgPersonId] = useState(null);
   const [showOrgVisibility, setShowOrgVisibility] = useState(false);
@@ -3712,8 +3713,11 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
       // Ritmo de registro de cada pessoa (só contagens). Se a função ainda
       // não existir no banco, o quadro de ritmo some e a lista segue.
       supabase.rpc("get_org_team_activity", { p_organization_id: profile.organization_id }),
+      // Séries dos gráficos do painel (12 semanas e 28 dias, só contagens).
+      // Se a função ainda não existir no banco, os gráficos de tendência somem.
+      supabase.rpc("get_org_panel_series", { p_organization_id: profile.organization_id, p_weeks: 12 }),
     ])
-      .then(([overviewRes, orgRes, trendRes, insightRes, alertsRes, valueRes, activityRes]) => {
+      .then(([overviewRes, orgRes, trendRes, insightRes, alertsRes, valueRes, activityRes, seriesRes]) => {
         if (overviewRes.error) { setOrgOverviewError(overviewRes.error.message || "Não foi possível carregar a visão da equipe."); return; }
         setOrgOverview(overviewRes.data || []);
         if (orgRes.data) { setOrgInfo(orgRes.data); setOrgNameDraft(orgRes.data.name || ""); }
@@ -3721,6 +3725,7 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
         if (!insightRes.error && insightRes.data) { setOrgAnalysisText(insightRes.data.insight_text); setOrgAnalysisGeneratedAt(insightRes.data.generated_at); }
         if (!alertsRes.error) setOrgDeclineAlerts(alertsRes.data || []);
         setOrgActivity(activityRes?.error ? null : (activityRes?.data || []));
+        setOrgSeries(seriesRes?.error ? null : (seriesRes?.data || null));
         if (!valueRes?.error) {
           const row = Array.isArray(valueRes?.data) ? valueRes.data[0] : valueRes?.data;
           setOrgValueRate(row && row.member_count >= 3 && row.interactions_count > 0 ? row : null);
@@ -4043,9 +4048,6 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
         {isOrgAdmin && showOrgReport && (
           <RelatorioDiretoria organizationId={profile.organization_id} organizationName={orgInfo?.name} onClose={() => setShowOrgReport(false)} />
         )}
-        {isOrgAdmin && (
-          <EmpresaEquipePanel organizationId={profile.organization_id} onChanged={() => setOrgOverview(null)} />
-        )}
 
 
         {orgOverviewLoading && (
@@ -4068,10 +4070,11 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
 
 
         {!orgOverviewLoading && !orgOverviewError && orgOverview && (
-          <EstaSemana
+          <PainelGestor
             contas={orgContas}
             members={orgOverview}
             activity={orgActivity}
+            series={orgSeries}
             onOpenPerson={(m) => setOrgPersonId(m.member_id)}
           />
         )}
@@ -4162,6 +4165,20 @@ Não invente números além dos fornecidos. Não mencione nomes — você não t
 
 
 
+
+        {/* Administração (assentos, papéis, a quem cada um responde): fica no fim
+            e fechada, para o painel abrir direto no que pede decisão. */}
+        {isOrgAdmin && (
+          <details style={{ marginBottom: 20 }}>
+            <summary style={{ cursor: "pointer", listStyle: "none", background: C.card, border: `1px solid ${C.brd}`, borderRadius: 12, padding: "14px 18px", fontFamily: "'DM Sans'", fontSize: 13, fontWeight: 700, color: C.txt, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              Administração da equipe
+              <span style={{ fontSize: 11, fontWeight: 500, color: C.txL }}>assentos, papéis e a quem cada um responde ▾</span>
+            </summary>
+            <div style={{ marginTop: 12 }}>
+              <EmpresaEquipePanel organizationId={profile.organization_id} onChanged={() => setOrgOverview(null)} />
+            </div>
+          </details>
+        )}
 
         {orgPersonId && <PessoaDetalhe memberId={orgPersonId} onClose={() => setOrgPersonId(null)} />}
       </div>
