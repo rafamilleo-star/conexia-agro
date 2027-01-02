@@ -5,6 +5,7 @@
 import { relationshipMomentum } from '../shared/priorityEngine.js';
 import { answerDannaReadIntent, DANNA_READ_INTENTS } from './_lib/dannaKnowledge.js';
 import { loadCaptureContacts, signedProposal, saveCapture, extractPhotoContent, exportGoogleContact, escolhaConversa } from './_lib/contactCapture.js';
+import { detectSmallTalk, isHelpRequest, smallTalkReply, notUnderstoodReply } from './_lib/smallTalk.js';
 import { handleAgendaCommand, registrarCompromisso } from './_lib/agendaWhatsapp.js';
 import {
   GROUP_PENDING_INTENT, collectParticipantNames, resolveParticipants, mergeInteractionIntents,
@@ -1686,6 +1687,18 @@ if (pending?.intent === 'meeting_followup') {
   // 2.9 Comandos da Agenda (tarefa:, tarefas, feita:) — determinísticos, sem IA
   if (await handleAgendaCommand({ userId: userIdProfile, text, sendReply, number })) return;
 
+  // 2.95 Conversa social ("Oi", "Ótimo", "Obrigado", 👍): responde curto e mostra
+  // o próximo passo. Fica depois das pendências, para "ok"/"sim" ainda valerem como resposta.
+  if (isHelpRequest(text)) {
+    await executeIntent({ intent: 'help' }, { userIdProfile, contacts, number, sendReply, text, firstName, isPro, messageId });
+    return;
+  }
+  const social = detectSmallTalk(text);
+  if (social) {
+    await sendReply(number, smallTalkReply(social, { firstName, contacts: contacts || [] }));
+    return;
+  }
+
   // 3. Entende a intenção da mensagem (pode haver mais de uma ação na mesma mensagem)
   // A IA às vezes devolve uma register_interaction por pessoa do mesmo
   // encontro: junta em uma só para gravar um evento e mandar uma resposta.
@@ -2201,7 +2214,7 @@ await sendReply(number, `🗓️ Anotado! Próxima ação com *${match.name}*: $
     return;
   }
 
-  await sendReply(number, `Não entendi bem 🤔 Pode reformular? Ex: "Liguei para o André hoje, foi positivo" ou "Minhas próximas ações".`);
+  await sendReply(number, notUnderstoodReply({ contacts: contacts || [] }));
 }
 
 // ── Handler ────────────────────────────────────────────────────
