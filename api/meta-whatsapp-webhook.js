@@ -6,6 +6,7 @@
 import { handleIncomingMessage, handleSharedContactData, handleIncomingPhoto } from './whatsapp-webhook.js';
 import { supabaseRest as updateNotification } from './_lib/relationshipAssistant/notificationLog.js';
 import { isWeeklySummaryButton, replyToWeeklySummaryButton } from './_lib/relationshipAssistant/weeklySummaryButton.js';
+import { isAgendaButton } from './_lib/agendaReminder.js';
 import {
   getMetaWhatsAppConfig,
   assertMetaWhatsAppConfig,
@@ -565,6 +566,18 @@ export default async function handler(req, res) {
               await replyToWeeklySummaryButton(
                 from,
                 sendReplyFromIncomingNumber
+              );
+              continue;
+            }
+
+            // Toque em "Ver agenda" no aviso das 8h: responde com a lista de
+            // tarefas abertas, pelo mesmo caminho do comando "agenda".
+            if (isAgendaButton(message)) {
+              await handleIncomingMessage(
+                from,
+                'agenda',
+                sendReplyFromIncomingNumber,
+                messageId
               );
               continue;
             }
