@@ -32,7 +32,7 @@ export function inactivityCheckInMessage(firstName) {
 }
 
 export function weeklySummaryOpeningMessage(firstName) {
-  return `Bom dia${greet(firstName)}! Como você está?\n\nBora começar a semana?\n\nPreparei um resumo das suas relações para te ajudar a focar no que realmente importa.`;
+  return `Bom dia${greet(firstName)}! Aqui está o resumo das suas relações, para você começar a semana focando no que realmente importa.`;
 }
 
 // items: array de até 3 strings já formatadas (ex.: "Carlos está próximo da
@@ -41,7 +41,7 @@ export function weeklySummaryOpeningMessage(firstName) {
 export function weeklySummaryBodyMessage({ firstName, weekInteractionsCount, items, suggestion, ocultosPorFeedback = false }) {
   const temItens = Array.isArray(items) && items.length > 0;
   if (!temItens && !weekInteractionsCount) {
-    return `Essa semana ainda está leve por aqui.\n\nQue tal escolher uma pessoa importante e começar com uma mensagem simples: "Como você está?"`;
+    return `Essa semana ainda está leve por aqui.\n\nQue tal escolher uma pessoa importante e mandar uma mensagem simples para ela?\n\nDepois me conta aqui em uma frase, tipo "Falei com a Ana hoje", que eu registro.`;
   }
   const partes = [];
   if (weekInteractionsCount) {
