@@ -15,7 +15,8 @@ import {
 //   3. evolução da carteira em 12 semanas;
 //   4. cobertura por pessoa;
 //   5. janela de compra por cultura;
-//   6. ritmo da equipe em 28 dias (mapa de calor).
+//   6. ritmo da equipe: cada pessoa por semana (8 semanas) e a equipe somada
+//      por dia, como o aviso que cada pessoa aceitou promete.
 // Tudo vem da carteira da empresa (get_org_accounts), da atividade somada
 // (get_org_team_activity) e das séries do painel (get_org_panel_series):
 // só contagens e datas, nada da rede pessoal de ninguém. Se as séries ainda
@@ -153,27 +154,29 @@ export default function PainelGestor({ contas, members, activity, series, onOpen
   const ha4 = semanas.length >= 5 ? semanas[semanas.length - 5] : null;
   const ult = semanas[semanas.length - 1];
 
-  // Dias do mapa de calor, terminando hoje (fuso de SP): 28 na tela larga,
-  // 21 no celular, para cada quadrado ficar grande o bastante para o dedo.
-  const nDias = typeof window !== 'undefined' && window.innerWidth < 520 ? 21 : 28;
+  // Mapa de calor: semanas por pessoa e, se o banco mandar, a equipe somada
+  // por dia nos últimos 28 dias.
   const mapa = useMemo(() => {
-    if (!series?.daily) return null;
-    const dias = [];
-    for (let k = nDias - 1; k >= 0; k -= 1) {
-      const dt = new Date(agora.getTime() - k * 86400000);
-      const iso = isoSP(dt);
-      const sem = new Date(`${iso}T12:00:00Z`).getUTCDay();
-      dias.push({ iso, fimDeSemana: sem === 0 || sem === 6 });
-    }
+    if (!series?.person_weeks?.length) return null;
+    const semanasMapa = [...new Set(series.person_weeks.map((x) => String(x.week_end).slice(0, 10)))].sort();
     const contagem = {};
-    series.daily.forEach((x) => { contagem[`${x.member_id}|${String(x.day).slice(0, 10)}`] = x.n; });
-    const ordem = [...(members || [])].sort((a, b) => {
-      const na = dias.filter((di) => contagem[`${a.member_id}|${di.iso}`]).length;
-      const nb = dias.filter((di) => contagem[`${b.member_id}|${di.iso}`]).length;
-      return na - nb;
-    });
-    return { dias, contagem, ordem };
-  }, [series, members, agora, nDias]);
+    series.person_weeks.forEach((x) => { contagem[`${x.member_id}|${String(x.week_end).slice(0, 10)}`] = x.n; });
+    const porDia = {};
+    (series.team_daily || []).forEach((x) => { porDia[String(x.day).slice(0, 10)] = x.n; });
+    const equipeDias = series.team_daily?.length
+      ? Array.from({ length: 28 }, (_, k) => {
+        const iso = isoSP(new Date(agora.getTime() - (27 - k) * 86400000));
+        return { iso, n: porDia[iso] || 0 };
+      })
+      : null;
+    // Quem parou de registrar nas últimas semanas vem primeiro, mesmo que
+    // tenha um histórico longo; depois, quem tem menos semanas com registro.
+    const recentes = semanasMapa.slice(-3);
+    const nRec = (m) => recentes.filter((w) => contagem[`${m.member_id}|${w}`]).length;
+    const ativas = (m) => semanasMapa.filter((w) => contagem[`${m.member_id}|${w}`]).length;
+    const ordem = [...(members || [])].sort((x, y) => nRec(x) - nRec(y) || ativas(x) - ativas(y));
+    return { semanas: semanasMapa, contagem, equipeDias, ordem };
+  }, [series, members, agora]);
 
   if (!contas) return null;
 
@@ -333,8 +336,8 @@ export default function PainelGestor({ contas, members, activity, series, onOpen
 
       {mapa && (
         <div style={cartao}>
-          <TituloSecao detalhe={`Registros por dia nos últimos ${nDias} dias · só contagens, nada da rede pessoal`}>Ritmo da equipe</TituloSecao>
-          <MapaCalor pessoas={mapa.ordem} dias={mapa.dias} contagem={mapa.contagem} onOpen={onOpenPerson} />
+          <TituloSecao detalhe={`Registros de cada pessoa por semana, nas últimas ${mapa.semanas.length} · só contagens, nada da rede pessoal`}>Ritmo da equipe</TituloSecao>
+          <MapaCalor pessoas={mapa.ordem} semanas={mapa.semanas} contagem={mapa.contagem} equipeDias={mapa.equipeDias} onOpen={onOpenPerson} />
         </div>
       )}
     </div>

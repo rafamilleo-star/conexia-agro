@@ -266,51 +266,69 @@ export function CalendarioJanelas({ linhas, mesAtual }) {
   );
 }
 
-// Mapa de calor do ritmo: uma linha por pessoa, uma coluna por dia dos
-// últimos 28 dias. Mais escuro, mais registros naquele dia.
-export function MapaCalor({ pessoas, dias, contagem, onOpen }) {
+// Mapa de calor do ritmo: uma linha por pessoa, uma coluna por semana (as
+// últimas 8), como o aviso que cada pessoa aceitou promete. O dia a dia
+// aparece só para a equipe somada, numa faixa embaixo, e só com 3 pessoas
+// ou mais (o banco já não devolve a equipe por dia abaixo disso).
+const tomCalor = (n, maxN) => {
+  if (!n) return C.w06;
+  const f = Math.min(1, n / Math.max(3, maxN * 0.7));
+  const a = Math.round(55 + 200 * f).toString(16).padStart(2, '0');
+  return `${C.gold}${a}`;
+};
+
+export function MapaCalor({ pessoas, semanas, contagem, equipeDias, onOpen }) {
   const maxN = Math.max(1, ...Object.values(contagem));
-  const tom = (n) => {
-    if (!n) return C.w06;
-    const f = Math.min(1, n / Math.max(3, maxN * 0.6));
-    const a = Math.round(55 + 200 * f).toString(16).padStart(2, '0');
-    return `${C.gold}${a}`;
-  };
+  const maxDia = Math.max(1, ...(equipeDias || []).map((d) => d.n));
   return (
     <div style={{ fontFamily: font }}>
-      <div style={{ display: 'grid', gridTemplateColumns: `minmax(0, 68px) repeat(${dias.length}, minmax(0, 1fr)) 24px`, gap: 2, alignItems: 'center' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `minmax(0, 92px) repeat(${semanas.length}, minmax(0, 1fr)) 34px`, gap: 3, alignItems: 'center' }}>
         <div />
-        {dias.map((d, k) => (
-          <div key={d.iso} style={{ fontSize: 8, color: C.txL, textAlign: 'left', height: 10, whiteSpace: 'nowrap', overflow: 'visible' }}>{k % 7 === 0 ? fCurta(d.iso) : ''}</div>
+        {semanas.map((w, k) => (
+          <div key={w} style={{ fontSize: 9, color: k === semanas.length - 1 ? C.txt : C.txL, textAlign: 'center', whiteSpace: 'nowrap' }}>{k % 2 === (semanas.length - 1) % 2 ? fCurta(w) : ''}</div>
         ))}
-        <div style={{ fontSize: 9, color: C.txL, textAlign: 'right' }}>dias</div>
+        <div style={{ fontSize: 9, color: C.txL, textAlign: 'right' }}>semanas</div>
         {pessoas.map((p) => {
-          const ativos = dias.filter((d) => contagem[`${p.member_id}|${d.iso}`]).length;
+          const ativas = semanas.filter((w) => contagem[`${p.member_id}|${w}`]).length;
+          const parou = semanas.slice(-2).every((w) => !contagem[`${p.member_id}|${w}`]);
           return (
             <React.Fragment key={p.member_id}>
-              <button onClick={() => onOpen?.(p)} style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'none', border: 'none', padding: 0, cursor: onOpen ? 'pointer' : 'default', minWidth: 0 }}>
-                <Avatar nome={p.first_name} tamanho={18} />
-                <span style={{ fontSize: 11, color: ativos ? C.txM : C.cor, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{p.first_name}</span>
+              <button onClick={() => onOpen?.(p)} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', padding: 0, cursor: onOpen ? 'pointer' : 'default', minWidth: 0 }}>
+                <Avatar nome={p.first_name} tamanho={20} />
+                <span style={{ fontSize: 12, color: parou ? C.cor : C.txM, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>{p.first_name}</span>
               </button>
-              {dias.map((d) => {
-                const n = contagem[`${p.member_id}|${d.iso}`] || 0;
+              {semanas.map((w) => {
+                const n = contagem[`${p.member_id}|${w}`] || 0;
                 return (
                   <div
-                    key={d.iso}
-                    title={`${p.first_name} · ${fCurta(d.iso)}: ${n} registro${n === 1 ? '' : 's'}`}
-                    style={{ aspectRatio: '1 / 1', borderRadius: 2, background: tom(n), opacity: d.fimDeSemana && !n ? 0.45 : 1 }}
-                  />
+                    key={w}
+                    title={`${p.first_name} · semana até ${fCurta(w)}: ${n} registro${n === 1 ? '' : 's'}`}
+                    style={{ height: 22, borderRadius: 4, background: tomCalor(n, maxN), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700, color: n ? C.bg : 'transparent' }}
+                  >{n || ''}</div>
                 );
               })}
-              <div style={{ fontSize: 11, fontWeight: 700, textAlign: 'right', color: ativos >= 8 ? C.grn : ativos >= 4 ? C.txM : C.cor }}>{ativos}</div>
+              <div style={{ fontSize: 11, fontWeight: 700, textAlign: 'right', color: ativas >= semanas.length - 1 ? C.grn : ativas >= semanas.length / 2 ? C.txM : C.cor }}>{ativas}/{semanas.length}</div>
             </React.Fragment>
           );
         })}
       </div>
+      {equipeDias && equipeDias.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <div style={{ fontSize: 11, color: C.txM, marginBottom: 6 }}>Equipe somada, dia a dia nos últimos 28 dias</div>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${equipeDias.length}, minmax(0, 1fr))`, gap: 2, alignItems: 'end', height: 40 }}>
+            {equipeDias.map((d) => (
+              <div key={d.iso} title={`${fCurta(d.iso)}: ${d.n} registro${d.n === 1 ? '' : 's'} da equipe`} style={{ height: `${Math.max(6, (100 * d.n) / maxDia)}%`, borderRadius: 2, background: d.n ? C.gold : C.w06, opacity: d.n ? 0.5 + 0.5 * (d.n / maxDia) : 1 }} />
+            ))}
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: C.txL, marginTop: 4 }}>
+            <span>{fCurta(equipeDias[0].iso)}</span><span>hoje</span>
+          </div>
+        </div>
+      )}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 10, fontSize: 11, color: C.txM }}>
         <span>menos</span>
-        {[0, 1, 2, 4, 6].map((n) => <span key={n} style={{ width: 11, height: 11, borderRadius: 2, background: tom(n) }} />)}
-        <span>mais registros no dia</span>
+        {[0, 1, 2, 4, 6].map((n) => <span key={n} style={{ width: 12, height: 12, borderRadius: 3, background: tomCalor(n, maxN) }} />)}
+        <span>mais registros na semana</span>
       </div>
     </div>
   );
