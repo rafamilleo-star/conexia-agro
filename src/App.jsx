@@ -3713,7 +3713,8 @@ const isConexiaLab = LIVE_VOICE_ENABLED && Boolean(user?.id) && hasVoiceAccess &
       // Ritmo de registro de cada pessoa (só contagens). Se a função ainda
       // não existir no banco, o quadro de ritmo some e a lista segue.
       supabase.rpc("get_org_team_activity", { p_organization_id: profile.organization_id }),
-      // Séries dos gráficos do painel (12 semanas e 28 dias, só contagens).
+      // Séries dos gráficos do painel (só contagens: carteira em 12 semanas,
+      // cada pessoa por semana e a equipe somada por dia).
       // Se a função ainda não existir no banco, os gráficos de tendência somem.
       supabase.rpc("get_org_panel_series", { p_organization_id: profile.organization_id, p_weeks: 12 }),
     ])
