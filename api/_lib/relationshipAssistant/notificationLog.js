@@ -49,7 +49,9 @@ export async function dailyLimitReached(userId, dateISO) {
   const startUTC = new Date(`${dateISO}T00:00:00.000Z`).toISOString();
   const endUTC = new Date(`${dateISO}T23:59:59.999Z`).toISOString();
   const rows = await sb(
-    `notification_log?user_id=eq.${userId}&status=in.(sent,delivered,read)&sent_at=gte.${startUTC}&sent_at=lte.${endUTC}&select=id&limit=1`
+    `notification_log?user_id=eq.${userId}&status=in.(sent,delivered,read)&sent_at=gte.${startUTC}&sent_at=lte.${endUTC}` +
+    // O aviso da agenda (chave ...:agenda:AAAA-MM-DD) não ocupa a vaga do dia.
+    `&idempotency_key=not.like.*:agenda:*&select=id&limit=1`
   );
   return !!rows?.length;
 }

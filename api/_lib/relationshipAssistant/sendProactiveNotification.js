@@ -28,9 +28,11 @@ import { containsForbiddenTone } from './messages.js';
  * @param {object} [params.template] - modelo aprovado pela Meta, para chegar fora
  *   da janela de 24 horas: { name, language, bodyParams, quickReplyPayloads }. Quando presente, o
  *   envio usa o modelo e `text` fica só como registro no notification_log.
+ * @param {boolean} [params.ignoreDailyLimit] - só para lembretes que a própria
+ *   pessoa pediu (aviso da agenda): não consulta o limite de 1 por dia.
  * @returns {Promise<{ sent: boolean, reason?: string }>}
  */
-export async function sendProactiveNotification({ profile, notificationType, scopeKey, text, relationshipId, template }) {
+export async function sendProactiveNotification({ profile, notificationType, scopeKey, text, relationshipId, template, ignoreDailyLimit = false }) {
   if (!profile?.whatsapp) return { sent: false, reason: 'no_whatsapp_number' };
 
   if (notificationType === 'WEEKLY_RELATIONSHIP_SUMMARY' && profile.weekly_summary_enabled === false) {
@@ -57,7 +59,7 @@ export async function sendProactiveNotification({ profile, notificationType, sco
   if (await alreadySent(idempotencyKey)) {
     return { sent: false, reason: 'already_sent' };
   }
-  if (await dailyLimitReached(profile.id, todayISO)) {
+  if (!ignoreDailyLimit && await dailyLimitReached(profile.id, todayISO)) {
     return { sent: false, reason: 'daily_limit_reached' };
   }
 

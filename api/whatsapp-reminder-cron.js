@@ -1,7 +1,8 @@
 // api/whatsapp-reminder-cron.js
-// Roda diariamente (via Vercel Cron, ver vercel.json). Dois tipos de lembrete:
+// Roda diariamente (via Vercel Cron, ver vercel.json). Três tipos de lembrete:
 // 1) next_action_date vencendo hoje (ou atrasada) que ainda não gerou lembrete
 // 2) aniversário de contato caindo hoje, uma vez por ano
+// 3) tarefas de hoje da aba Agenda (ver _lib/agendaReminder.js)
 // O envio passa pelo pipeline proativo, que usa a configuração Meta e aplica
 // opt-in, quiet hours, limite diário e log/idempotência.
 
@@ -11,6 +12,7 @@ const META_WHATSAPP_TOKEN = process.env.META_WHATSAPP_TOKEN;
 const CRON_SECRET = process.env.CRON_SECRET || '';
 
 import { sendProactiveNotification } from './_lib/relationshipAssistant/sendProactiveNotification.js';
+import { runAgendaReminders } from './_lib/agendaReminder.js';
 
 async function sb(path, opts = {}) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
@@ -40,6 +42,8 @@ const NON_INFRA_FAILURE_REASONS = new Set([
   'already_sent',
   'daily_limit_reached',
   'whatsapp_access_denied',
+  'agenda_not_sent',
+  'agenda_template_off',
 ]);
 
 // Não devolve mensagens da Meta ou conteúdo de contatos na resposta do cron.
@@ -96,6 +100,33 @@ export default async function handler(req, res) {
       return mes === mesHoje && dia === diaHoje && c.birthday_last_reminded_year !== anoAtual;
     });
 
+    // Mesma regra de acesso usada no app e no webhook: PRO sempre libera;
+    // Free só recebe lembrete dentro dos 10 dias de trial após cadastrar o
+    // WhatsApp. Sem isso, o cron continuaria mandando mensagem pra Free
+    // mesmo depois do trial acabar, ignorando o paywall.
+    const hasWhatsappAccess = (profile) => {
+      if (!profile?.whatsapp) return false;
+      const isPro = !!profile.is_pro || (profile.plan === 'pro' && (!profile.pro_expires_at || new Date(profile.pro_expires_at) > new Date()));
+      if (isPro) return true;
+      if (!profile.whatsapp_trial_started_at) return false;
+      const diasDeTrial = (Date.now() - new Date(profile.whatsapp_trial_started_at).getTime()) / (1000 * 60 * 60 * 24);
+      return diasDeTrial <= 10;
+    };
+
+    // 3) Agenda: tarefas com prazo de hoje. Roda antes dos lembretes de
+    // contatos e não depende deles. Um erro aqui não impede os outros avisos.
+    try {
+      const ag = await runAgendaReminders({
+        hasWhatsappAccess,
+        onFailure: (reason) => countFailure(state, reason),
+      });
+      state.enviados += ag.enviados;
+      state.agenda = ag;
+    } catch (e) {
+      console.error('[whatsapp-reminder-cron] agenda:', e.message);
+      countFailure(state, 'agenda_not_sent');
+    }
+
     if ((!pendentes || !pendentes.length) && !aniversariantesHoje.length) {
       return res.status(200).json({
         ok: true,
@@ -109,19 +140,6 @@ export default async function handler(req, res) {
     const userIds = [...new Set([...(pendentes || []).map(c => c.user_id), ...aniversariantesHoje.map(c => c.user_id)])];
     const profiles = await sb(`profiles?id=in.(${userIds.join(',')})&select=id,whatsapp,first_name,name,is_pro,plan,pro_expires_at,whatsapp_trial_started_at,timezone,notifications_enabled,weekly_summary_enabled,whatsapp_opt_in`);
     const profileById = Object.fromEntries((profiles || []).map(p => [p.id, p]));
-
-    // Mesma regra de acesso usada no app e no webhook: PRO sempre libera;
-    // Free só recebe lembrete dentro dos 10 dias de trial após cadastrar o
-    // WhatsApp. Sem isso, o cron continuaria mandando mensagem pra Free
-    // mesmo depois do trial acabar, ignorando o paywall.
-    const hasWhatsappAccess = (profile) => {
-      if (!profile?.whatsapp) return false;
-      const isPro = !!profile.is_pro || (profile.plan === 'pro' && (!profile.pro_expires_at || new Date(profile.pro_expires_at) > new Date()));
-      if (isPro) return true;
-      if (!profile.whatsapp_trial_started_at) return false;
-      const diasDeTrial = (Date.now() - new Date(profile.whatsapp_trial_started_at).getTime()) / (1000 * 60 * 60 * 24);
-      return diasDeTrial <= 10;
-    };
 
     for (const contato of (pendentes || [])) {
       const profile = profileById[contato.user_id];

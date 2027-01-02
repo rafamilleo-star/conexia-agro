@@ -90,6 +90,9 @@ function installFetch({ metaStatus = 200, optIn = true } = {}) {
     const method = options.method || 'GET';
     scenario.calls.push({ url, method, options });
 
+    if (url.includes('/rest/v1/tasks_agenda?')) {
+      return jsonResponse([]);
+    }
     if (url.includes('/rest/v1/contacts?') && url.includes('next_action_date=lte.')) {
       return jsonResponse([pendingContact]);
     }
